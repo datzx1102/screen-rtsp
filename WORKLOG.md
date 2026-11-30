@@ -1,5 +1,21 @@
 # Nhật ký nghiệm thu
 
+## 01/12/2026 · H.265 và NVIDIA NVENC trong 0.3.0
+
+AppImage Ubuntu Desktop x86_64 có 15.276.536 byte. SHA-256 của tệp trong `dist/` là `5ab45338849e10beda2f4f589bdbd1d64672ae657fbc4c3b9f357b22798db11a`. Đã đối chiếu bằng `sha256sum -c`. Script release đã tạo gói trên Ubuntu 22.04 khi môi trường build không thấy GPU.
+
+| Môi trường | Kết quả |
+| --- | --- |
+| X11 ảo trên Ubuntu 22.04, AppImage | CLI mặc định phát H.264 trên CPU. Cả bốn tổ hợp H.264/H.265 và CPU/NVIDIA đều phát đúng màn hình RIGHT 320×480. FFprobe nhận đúng codec qua UDP trong khi FFmpeg xem qua TCP. FFmpeg nhận màu đổi từ xanh lam sang xanh lá và kết nối lại thành công. Cổng bận có lỗi và SIGTERM đóng listener. |
+| NVIDIA RTX A4000, driver 595.99.02 | Trong lúc client xem, `nvidia-smi encodersessions` báo H.264 cho PID 231000 và H.265 cho PID 231254, đều ở 320×480. Đối chiếu `/proc/<pid>/cmdline` cho thấy đó là hai tiến trình `screen-rtsp serve --encoder nvidia` với codec tương ứng. |
+| GUI trên X11 ảo | Mặc định H.264/CPU. Chọn H.265/CPU, H.265/NVENC rồi H.264/NVENC ngay trong cùng cửa sổ. FFprobe giải mã được cả bốn ở 320×240, 15 fps. Đổi cấu hình sau khi dừng, sao chép URL, phục hồi lỗi cổng bận và đóng cửa sổ đều đạt. |
+| GUI trên Wayland ảo | Dùng Sway với hai màn hình, portal và PipeWire thật. FFprobe nhận HEVC ở cả chế độ CPU và NVENC. Đổi màu màn hình đã chọn rồi kết nối lại, FFmpeg nhận đúng màu mới. Đóng GUI giải phóng cổng. |
+| Ubuntu 24.04.5, rootfs riêng không thấy GPU | Chạy chính AppImage qua GUI với GTK của Ubuntu 24.04 và plugin của gói. FFprobe giải mã đúng H.264 và H.265 bằng CPU. Với cả hai chuẩn, yêu cầu NVENC trả mã 1 và thông báo nguyên nhân trước khi mở cổng. |
+
+Plugin NVENC trong AppImage dùng được với driver chỉ cung cấp các preset P1–P7. Đã thử tái sử dụng cùng cache GStreamer khi ẩn GPU, cho hiện lại rồi ẩn lần nữa. Với GStreamer 1.24.2 nguyên bản của Ubuntu 24.04, đã thử riêng hai bộ mã hóa CUDA H.264/H.265 trên cùng RTX A4000, mỗi bộ mã hóa hoàn thành pipeline RTP năm khung hình.
+
+`cargo fmt --check`, Clippy với `-D warnings` và bốn bài kiểm thử CLI đều đạt. Bài portal riêng xác minh hủy chọn và thu hồi quyền. AppImage chạy bằng `--appimage-extract-and-run` vì môi trường thử chặn FUSE. Lần nghiệm thu này dùng màn hình ảo và GPU thật. Kết quả đối chiếu màn hình DP-6 với người dùng được ghi trong lần nghiệm thu X11 vật lý bên dưới.
+
 ## 01/12/2026 · GUI và AppImage 0.2.0
 
 **Bản bàn giao.** Build trên Ubuntu 22.04.5 x86_64. Tệp `dist/screen-rtsp-0.2.0-x86_64.AppImage` có 6.552.056 byte, SHA-256 `803b0f9a74cb0ea12a5de3b1344c94d3f3517cde0b649ac9b208e764d7b9202e`. Tệp checksum đi kèm đã được kiểm tra lại trên bản bàn giao.

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Nghiệm thu CLI và video qua RTSP với hai màn hình X11 ảo."""
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -48,7 +49,7 @@ def expect_color(proc, channel):
     raise RuntimeError(f"Không nhận được màu RGB mong đợi, pixel cuối {list(last)}")
 
 
-def check_stream(binary, directory):
+def configure_monitors(binary):
     # Xvfb places LEFT and RIGHT next to each other in a single 640x480 root.
     run("xrandr", "--setmonitor", "LEFT", "320/90x480/130+0+0", "screen")
     run("xrandr", "--setmonitor", "RIGHT", "320/90x480/130+320+0", "none")
@@ -58,6 +59,8 @@ def check_stream(binary, directory):
         result = run(binary, "serve", *args, check=False)
         assert result.returncode != 0 and result.stderr.strip(), result
 
+
+def check_stream(binary, directory, codec, encoder):
     # The left half stays red. Change just the right half while playing.
     bitmap = directory / "halves.xbm"
     bits = ", ".join(["0xff"] * 40 + ["0x00"] * 40)
@@ -73,6 +76,8 @@ def check_stream(binary, directory):
         port = sock.getsockname()[1]
     url = f"rtsp://127.0.0.1:{port}/screen"
     serve = [binary, "serve", "--monitor", "RIGHT", "--port", str(port), "--fps", "10"]
+    if (codec, encoder) != ("h264", "cpu"):
+        serve.extend(["--codec", codec, "--encoder", encoder])
     with child(*serve) as server:
         assert select.select([server.stdout], [], [], 10)[0], "Server khởi động quá hạn"
         assert url in server.stdout.readline().decode(), "Server chưa báo URL"
@@ -88,32 +93,51 @@ def check_stream(binary, directory):
                            "-select_streams", "v:0", "-show_entries",
                            "stream=codec_name,width,height", "-of", "json", url)
             streams = json.loads(metadata.stdout)["streams"]
-            assert streams == [{"codec_name": "h264", "width": 320, "height": 480}], streams
+            expected = "hevc" if codec == "h265" else "h264"
+            assert streams == [{"codec_name": expected, "width": 320, "height": 480}], streams
             paint("lime")
             expect_color(first, 1)
         with child(*decode) as reconnected:
             expect_color(reconnected, 1)
         server.send_signal(signal.SIGTERM)
-        assert server.wait(timeout=5) == 0, "Server thoát lỗi khi nhận SIGTERM"
-    with socket.socket() as sock:
-        assert sock.connect_ex(("127.0.0.1", port)) != 0, "Cổng RTSP vẫn lắng nghe"
-    print("ĐẠT: chọn RIGHT, khung 320×480, đổi xanh lam sang xanh lá, "
-          "hai client TCP/UDP, kết nối lại, cổng bận và SIGTERM.")
+        status = server.wait(timeout=5)
+        # The extract-and-run supervisor exits on SIGTERM and signals the actual server.
+        wrapper_stopped = binary.suffix == ".AppImage" and status == -signal.SIGTERM
+        assert status == 0 or wrapper_stopped, f"Server thoát lỗi khi nhận SIGTERM: {status}"
+    deadline = time.monotonic() + 5
+    while True:
+        with socket.socket() as sock:
+            if sock.connect_ex(("127.0.0.1", port)) != 0:
+                break
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Cổng RTSP vẫn lắng nghe")
+        time.sleep(0.05)
+    print(f"ĐẠT {codec}/{encoder}: chọn RIGHT, khung 320×480, đổi xanh lam sang xanh lá, "
+          "hai client TCP/UDP, kết nối lại, cổng bận và SIGTERM.", flush=True)
 
 
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] == "--inside-xvfb":
-        with tempfile.TemporaryDirectory() as tmp:
-            check_stream(sys.argv[2], Path(tmp))
-        return
-    if len(sys.argv) > 2:
-        sys.exit("Cách dùng: scripts/acceptance.py [đường-dẫn-binary]")
+    parser = argparse.ArgumentParser(description=__doc__)
     default = Path(__file__).resolve().parents[1] / "target/debug/screen-rtsp"
-    binary = Path(sys.argv[1] if len(sys.argv) == 2 else default).resolve(strict=True)
+    parser.add_argument("binary", nargs="?", type=Path, default=default)
+    parser.add_argument("--nvidia", action="store_true", help="Kiểm tra thêm cả hai codec với NVENC thật")
+    parser.add_argument("--inside-xvfb", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    binary = args.binary.resolve(strict=True)
+    if args.inside_xvfb:
+        configure_monitors(binary)
+        with tempfile.TemporaryDirectory() as tmp:
+            for encoder in (["cpu", "nvidia"] if args.nvidia else ["cpu"]):
+                for codec in ("h264", "h265"):
+                    check_stream(binary, Path(tmp), codec, encoder)
+        return
     env = dict(os.environ, XDG_SESSION_TYPE="x11")
     env.pop("WAYLAND_DISPLAY", None)
-    result = sp.run(["xvfb-run", "-a", "-s", "-screen 0 640x480x24 -nolisten tcp -noreset",
-                     sys.executable, __file__, "--inside-xvfb", binary], env=env)
+    command = ["xvfb-run", "-a", "-s", "-screen 0 640x480x24 -nolisten tcp -noreset",
+               sys.executable, __file__, "--inside-xvfb", binary]
+    if args.nvidia:
+        command.append("--nvidia")
+    result = sp.run(command, env=env)
     sys.exit(result.returncode)
 
 

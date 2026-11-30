@@ -1,6 +1,13 @@
-use crate::{capture, DEFAULT_BIND, DEFAULT_BITRATE, DEFAULT_FPS, DEFAULT_PORT};
+use crate::{
+    capture,
+    encoding::{Encoder, VideoCodec},
+    DEFAULT_BIND, DEFAULT_BITRATE, DEFAULT_FPS, DEFAULT_PORT,
+};
 use gtk::{accessible::Property, gio, prelude::*};
 use std::{cell::RefCell, net::IpAddr};
+
+const CODECS: [(VideoCodec, &str); 2] = [(VideoCodec::H264, "H.264"), (VideoCodec::H265, "H.265")];
+const ENCODERS: [(Encoder, &str); 2] = [(Encoder::Cpu, "CPU"), (Encoder::Nvidia, "NVIDIA NVENC")];
 
 pub(super) struct Form {
     pub grid: gtk::Grid,
@@ -10,6 +17,8 @@ pub(super) struct Form {
     monitors: RefCell<Vec<capture::Monitor>>,
     bind: gtk::Entry,
     port: gtk::SpinButton,
+    codec: gtk::DropDown,
+    encoder: gtk::DropDown,
     fps: gtk::SpinButton,
     bitrate: gtk::SpinButton,
 }
@@ -31,6 +40,17 @@ fn spin(max: u32, step: u32, default: u32) -> gtk::SpinButton {
     input.set_numeric(true);
     input.set_hexpand(true);
     input
+}
+
+fn encoding_picker<T: Default + Eq>(options: &[(T, &str)]) -> gtk::DropDown {
+    let labels: Vec<_> = options.iter().map(|(_, label)| *label).collect();
+    let picker = gtk::DropDown::from_strings(&labels);
+    let default = options
+        .iter()
+        .position(|(value, _)| *value == T::default())
+        .expect("default encoding option must be present");
+    picker.set_selected(default as u32);
+    picker
 }
 
 impl Form {
@@ -68,12 +88,16 @@ impl Form {
             "Dùng IP của máy phát để cho phép máy khác trong LAN xem.",
         ));
         let port = spin(u16::MAX.into(), 1, DEFAULT_PORT.into());
+        let codec = encoding_picker(&CODECS);
+        let encoder = encoding_picker(&ENCODERS);
         let fps = spin(120, 1, DEFAULT_FPS);
         let bitrate = spin(2_048_000, 100, DEFAULT_BITRATE);
         grid.attach(&field("Địa chỉ IP", &bind), 0, 1, 1, 1);
         grid.attach(&field("Cổng", &port), 1, 1, 1, 1);
-        grid.attach(&field("FPS", &fps), 0, 2, 1, 1);
-        grid.attach(&field("Bitrate (kbit/s)", &bitrate), 1, 2, 1, 1);
+        grid.attach(&field("Chuẩn video", &codec), 0, 2, 1, 1);
+        grid.attach(&field("Bộ mã hóa", &encoder), 1, 2, 1, 1);
+        grid.attach(&field("FPS", &fps), 0, 3, 1, 1);
+        grid.attach(&field("Bitrate (kbit/s)", &bitrate), 1, 3, 1, 1);
         Self {
             grid,
             refresh,
@@ -82,6 +106,8 @@ impl Form {
             monitors: RefCell::default(),
             bind,
             port,
+            codec,
+            encoder,
             fps,
             bitrate,
         }
@@ -112,7 +138,9 @@ impl Form {
     }
 
     pub fn set_inputs_sensitive(&self, sensitive: bool) {
-        self.picker.set_sensitive(sensitive);
+        for picker in [&self.picker, &self.codec, &self.encoder] {
+            picker.set_sensitive(sensitive);
+        }
         self.refresh.set_sensitive(sensitive);
         self.bind.set_sensitive(sensitive);
         for spin in [&self.port, &self.fps, &self.bitrate] {
@@ -136,12 +164,22 @@ impl Form {
         for spin in [&self.port, &self.fps, &self.bitrate] {
             spin.update();
         }
+        let (codec, _) = CODECS
+            .get(self.codec.selected() as usize)
+            .ok_or("Hãy chọn chuẩn video.")?;
+        let (encoder, _) = ENCODERS
+            .get(self.encoder.selected() as usize)
+            .ok_or("Hãy chọn bộ mã hóa.")?;
         let mut args = vec![
             "serve".into(),
             "--bind".into(),
             ip.to_string(),
             "--port".into(),
             self.port.value_as_int().to_string(),
+            "--codec".into(),
+            codec.as_str().into(),
+            "--encoder".into(),
+            encoder.as_str().into(),
             "--fps".into(),
             self.fps.value_as_int().to_string(),
             "--bitrate".into(),

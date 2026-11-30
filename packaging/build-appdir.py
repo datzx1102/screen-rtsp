@@ -13,7 +13,8 @@ ASSETS = Path(__file__).resolve().parent
 APP_ID = "io.github.screenrtsp.ScreenRTSP"
 # Include elements that gst-rtsp-server constructs internally for RTP and RTCP.
 ELEMENTS = (
-    "queue", "videorate", "videoconvert", "videoscale", "x264enc", "rtph264pay",
+    "queue", "videorate", "videoconvert", "videoscale", "x264enc", "x265enc",
+    "rtph264pay", "rtph265pay", "videotestsrc",
     "ximagesrc", "pipewiresrc", "rtpbin", "rtpsession", "multiudpsink", "udpsrc",
     "appsink", "appsrc",
 )
@@ -30,14 +31,17 @@ def stage(source, destination, mode=0o644):
     return Path(source).resolve()
 
 
-def collect_native_files(executable, tree):
+def collect_native_files(executable, tree, local_nvcodec):
     staged = {stage(executable, tree / "usr/bin/screen-rtsp", 0o755)}
     xrandr = shutil.which("xrandr")
     if not xrandr:
         sys.exit("Cần xrandr từ gói x11-xserver-utils.")
     staged.add(stage(xrandr, tree / "usr/bin/xrandr", 0o755))
 
-    for name in ELEMENTS:
+    # A machine without an NVIDIA GPU can inspect the plugin by name. Its
+    # nvh264enc and nvh265enc factories appear only on a capable desktop.
+    components = ELEMENTS if local_nvcodec else (*ELEMENTS, "nvcodec")
+    for name in components:
         report = output("gst-inspect-1.0", name)
         match = re.search(r"^\s*Filename\s+(.+)$", report, re.MULTILINE)
         if not match:
@@ -45,6 +49,8 @@ def collect_native_files(executable, tree):
         plugin = Path(match[1].strip())
         if plugin.resolve() not in staged:
             staged.add(stage(plugin, tree / "usr/lib/gstreamer-1.0" / plugin.name))
+    if local_nvcodec:
+        staged.add(stage(local_nvcodec, tree / "usr/lib/gstreamer-1.0" / local_nvcodec.name))
 
     scanner = next(p for p in output("dpkg-query", "-L", "libgstreamer1.0-0").splitlines()
                    if p.endswith("/gst-plugin-scanner"))
@@ -58,13 +64,16 @@ def collect_native_files(executable, tree):
         if "=> not found" in deps:
             sys.exit(f"Thiếu thư viện khi đóng gói {path}:\n{deps}")
         for soname, origin in re.findall(r"^\s*(\S+) => (/.+?) \(0x", deps, re.MULTILINE):
-            if soname.startswith(("libgst", "libx264.", "liborc-", "libunwind.", "libdw.", "libelf.")):
+            if soname.startswith(("libgst", "libx264.", "libx265.", "libnuma.", "liborc-",
+                                  "libunwind.", "libdw.", "libelf.")):
                 previous = libraries.setdefault(soname, Path(origin).resolve())
                 if not previous.samefile(origin):
                     sys.exit(f"Hai thư viện khác nhau có cùng SONAME {soname}")
     for soname, path in libraries.items():
         staged.add(stage(path, tree / "usr/lib" / soname))
     staged.discard(executable.resolve())
+    if local_nvcodec:
+        staged.remove(local_nvcodec.resolve())
     return staged
 
 
@@ -84,8 +93,10 @@ def native_licenses(files, destination):
         package = owners.get(str(path))
         if package:
             copyright_file = Path("/usr/share/doc") / package / "copyright"
-        elif path.name.startswith("libgstrtspserver-1.0.so") and "usr" in path.parts:
-            package = "libgstrtspserver-1.0-0"
+        elif "usr" in path.parts and (path.name.startswith("libgstrtspserver-1.0.so")
+                                      or path.name == "libgstx265.so"):
+            package = ("gstreamer1.0-plugins-bad" if path.name == "libgstx265.so"
+                       else "libgstrtspserver-1.0-0")
             usr = next(parent for parent in path.parents if parent.name == "usr")
             copyright_file = usr / "share/doc" / package / "copyright"
         else:
@@ -116,7 +127,7 @@ def rust_licenses(destination):
     (destination / "rust-crates.tsv").write_text("\n".join(sorted(inventory)) + "\n")
 
 
-def build(executable, tree):
+def build(executable, tree, nvcodec_dir):
     docs = tree / "usr/share/doc/screen-rtsp"
     stage(ASSETS / "AppRun", tree / "AppRun", 0o755)
     stage(ASSETS / f"{APP_ID}.desktop", tree / f"usr/share/applications/{APP_ID}.desktop")
@@ -126,9 +137,13 @@ def build(executable, tree):
     (tree / f"{APP_ID}.svg").symlink_to(icon)
     (tree / ".DirIcon").symlink_to(icon)
     stage(ASSETS / "appimage-runtime.LICENSE", docs / "appimage-runtime.LICENSE")
-    native_licenses(collect_native_files(executable, tree), docs)
+    local_nvcodec = None
+    if nvcodec_dir is not None:
+        local_nvcodec = nvcodec_dir / "libgstnvcodec.so"
+        shutil.copytree(nvcodec_dir / "source", docs / "nvcodec-source")
+    native_licenses(collect_native_files(executable, tree, local_nvcodec), docs)
     rust_licenses(docs)
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1]), Path(sys.argv[2]))
+    build(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]) if len(sys.argv) > 3 else None)

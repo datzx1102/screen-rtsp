@@ -30,7 +30,13 @@ fi
 digest=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 printf '%s  %s\n' "$digest" "$runtime" | sha256sum --check
 
-python3 packaging/build-appdir.py "$target_dir/release/screen-rtsp" "$stage/AppDir"
+nvcodec_args=()
+if [[ $(pkg-config --modversion gstreamer-1.0) == 1.20.* ]]; then
+    # Jammy's stock encoder selects legacy presets removed in recent NVIDIA drivers.
+    ./scripts/build-nvcodec.sh "$stage/nvcodec"
+    nvcodec_args+=("$stage/nvcodec")
+fi
+python3 packaging/build-appdir.py "$target_dir/release/screen-rtsp" "$stage/AppDir" "${nvcodec_args[@]}"
 mksquashfs "$stage/AppDir" "$stage/payload" -comp zstd -all-root -noappend -no-xattrs -no-progress >/dev/null
 
 name="screen-rtsp-${version}-x86_64.AppImage"

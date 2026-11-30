@@ -1,8 +1,10 @@
 mod capture;
+mod encoding;
 mod gui;
 mod server;
 
 use clap::{Parser, Subcommand};
+use encoding::VideoEncoding;
 use std::{net::IpAddr, process::ExitCode};
 
 const DEFAULT_BIND: &str = "127.0.0.1";
@@ -11,7 +13,10 @@ const DEFAULT_FPS: u32 = 30;
 const DEFAULT_BITRATE: u32 = 4000;
 
 #[derive(Parser)]
-#[command(version, about = "Chia sẻ một màn hình Ubuntu Desktop qua RTSP/H.264")]
+#[command(
+    version,
+    about = "Chia sẻ một màn hình Ubuntu Desktop qua RTSP với H.264 hoặc H.265"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Action>,
@@ -40,6 +45,8 @@ enum Action {
         /// Bitrate video mục tiêu, tính bằng kbit/s.
         #[arg(long = "bitrate", default_value_t = DEFAULT_BITRATE, value_parser = clap::value_parser!(u32).range(1..=2048000))]
         bitrate_kbps: u32,
+        #[command(flatten)]
+        encoding: VideoEncoding,
     },
 }
 
@@ -53,9 +60,11 @@ fn run(command: Action) -> Result<(), String> {
             port,
             fps,
             bitrate_kbps,
+            encoding,
         } => {
+            encoding.validate_bitrate(bitrate_kbps)?;
             let capture = capture::select(monitor.as_deref())?;
-            server::serve(capture, bind, port, fps, bitrate_kbps)?;
+            server::serve(capture, bind, port, fps, bitrate_kbps, encoding)?;
         }
     }
     Ok(())

@@ -1,4 +1,5 @@
 use crate::capture::{Capture, PIPEWIRE_SOURCE_NAME};
+use crate::encoding::VideoEncoding;
 use gst::glib;
 use gst_rtsp_server::prelude::*;
 use gst_rtsp_server::{gst_rtsp::RTSPLowerTrans, RTSPMedia, RTSPMediaFactory, RTSPServer};
@@ -13,16 +14,15 @@ pub fn serve(
     port: u16,
     fps: u32,
     bitrate_kbps: u32,
+    encoding: VideoEncoding,
 ) -> Result<(), String> {
     gst::init().map_err(|e| format!("Không khởi tạo được GStreamer: {e}"))?;
     let capture = Arc::new(capture);
+    let output = encoding.rtp_launch(fps, bitrate_kbps)?;
     let launch = format!(
         "( {} ! videorate ! video/x-raw,framerate={fps}/1 \
          ! queue leaky=downstream max-size-buffers=2 max-size-time=0 max-size-bytes=0 \
-         ! videoconvert ! videoscale \
-         ! video/x-raw,format=I420,width=(int)[2,32766,2],height=(int)[2,32766,2] \
-         ! x264enc tune=zerolatency speed-preset=ultrafast bitrate={bitrate_kbps} key-int-max={fps} \
-         ! rtph264pay name=pay0 pt=96 config-interval=-1 )",
+         ! videoconvert ! videoscale ! {output} )",
         capture.source_launch()
     );
     // RTSP normally parses the launch description on the first DESCRIBE.

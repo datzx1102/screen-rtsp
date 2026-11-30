@@ -6,8 +6,10 @@
 
 `src/capture/` quản lý nguồn hình. X11 đọc monitor RandR, tính tọa độ pixel cuối cùng và cố định kích thước nguồn. Wayland dùng ashpd để giữ một phiên ScreenCast và mở một PipeWire remote mới khi GStreamer dựng media. Vòng đời của file descriptor gắn với nguồn của media đó để hỗ trợ kết nối lại.
 
-`src/server.rs` giữ một RTSP media factory dùng chung ở `/screen`. Pipeline chuyển sang I420, điều chỉnh kích thước lẻ về kích thước chẵn để mã hóa H.264 và đóng gói RTP. GStreamer quản lý các kết nối RTSP. GLib xử lý tín hiệu thoát và theo dõi lúc desktop thu hồi quyền.
+`src/server.rs` giữ một RTSP media factory dùng chung ở `/screen`. `src/encoding.rs` chọn encoder, định dạng pixel và RTP payloader cho chuẩn video đã chọn. CPU dùng I420 với x264/x265. GPU dùng NV12 với NVIDIA NVENC và thử một khung hình trước khi mở listener. GStreamer quản lý các kết nối RTSP. GLib xử lý tín hiệu thoát và theo dõi lúc desktop thu hồi quyền.
 
 Đặc tả và các điều kiện nghiệm thu nằm trong [docs/spec.md](docs/spec.md). Nhật ký xác minh thực tế nằm trong [WORKLOG.md](WORKLOG.md).
 
 Từ 0.2.0, định dạng triển khai là AppImage Type 2 cho Ubuntu Desktop x86_64. `scripts/release-appimage.sh` build bằng Cargo và tạo hai tệp trong `dist/`. `packaging/AppRun` thiết lập môi trường để tiến trình phát tìm được GStreamer, các plugin và scanner trong gói. GTK4, PipeWire, desktop portal và driver dùng phiên bản của hệ điều hành đích. Quy trình build và kiểm tra checksum nằm trong [README](README.md).
+
+Trên Ubuntu 22.04, bước đóng gói gọi `scripts/build-nvcodec.sh` để build plugin GStreamer 1.20 có hỗ trợ preset P4 khi driver NVIDIA chỉ cung cấp preset mới. Gói kèm mã nguồn, bản vá và thư viện mã hóa CPU. Máy build có thể tạo AppImage khi không có GPU. Máy phát chỉ cần GPU NVIDIA và driver NVENC khi người vận hành chọn NVIDIA.

@@ -57,7 +57,38 @@ def action(node, name="click"):
     raise RuntimeError(f"{node.get_name()} thiếu thao tác {name}")
 
 
-def exercise(app, screenshot):
+def picker_showing(window, current):
+    def matches(node):
+        return node.get_role() == Atspi.Role.COMBO_BOX and any(
+            child.get_name().startswith(current) for child in tree(node))
+    return wait_for(f"bộ chọn {current}", lambda: next(
+        (node for node in tree(window) if matches(node)), None))
+
+
+def choose(picker, target, key):
+    toggle = next(node for node in tree(picker) if node.get_role() in (
+        Atspi.Role.PUSH_BUTTON, Atspi.Role.TOGGLE_BUTTON))
+    action(toggle)
+    wait_for(f"mở lựa chọn {target}", lambda: any(
+        node.get_name().startswith(target) for node in tree(picker)))
+    for press in (key, Gdk.KEY_Return):
+        assert Atspi.generate_keyboard_event(press, None, Atspi.KeySynthType.SYM)
+    wait_for(f"chọn {target}", lambda: any(
+        node.get_name().startswith(target) for node in tree(toggle)))
+
+
+def verify_video(url, expected_codec):
+    probe = sp.check_output(["ffprobe", "-v", "error", "-rtsp_transport", "tcp", "-count_frames",
+                             "-read_intervals", "%+#3", "-select_streams", "v:0", "-show_entries",
+                             "stream=codec_name,width,height,r_frame_rate,nb_read_frames", "-of",
+                             "json", url], timeout=20)
+    stream, = json.loads(probe)["streams"]
+    assert (stream["codec_name"], stream["width"], stream["height"],
+            stream["r_frame_rate"]) == (expected_codec, 320, 240, "15/1"), stream
+    assert int(stream["nb_read_frames"]) >= 1, stream
+
+
+def exercise(app, screenshot, nvidia):
     role = Atspi.Role
     window = control(Atspi.get_desktop(0), role.FRAME, "Screen RTSP")
 
@@ -68,19 +99,9 @@ def exercise(app, screenshot):
         widget = control(window, role.SPIN_BUTTON, name)
         assert widget.set_current_value(value) and widget.get_current_value() == value
 
-    picker = wait_for("bộ chọn màn hình", lambda: next(
-        (node for node in tree(window) if node.get_role() == role.COMBO_BOX), None))
-    wait_for("nạp danh sách màn hình", lambda: any(
-        node.get_name().startswith("LEFT") for node in tree(picker)))
-    toggle = next(node for node in tree(picker)
-                  if node.get_role() in (role.PUSH_BUTTON, role.TOGGLE_BUTTON))
-    action(toggle)
-    wait_for("mở danh sách màn hình", lambda: any(
-        node.get_name().startswith("RIGHT") for node in tree(picker)))
-    for key in (Gdk.KEY_End, Gdk.KEY_Return):
-        assert Atspi.generate_keyboard_event(key, None, Atspi.KeySynthType.SYM)
-    wait_for("chọn màn hình RIGHT", lambda: any(
-        node.get_name().startswith("RIGHT") for node in tree(toggle)))
+    choose(picker_showing(window, "LEFT"), "RIGHT", Gdk.KEY_End)
+    codec = picker_showing(window, "H.264")
+    encoder = picker_showing(window, "CPU")
 
     ip = control(window, role.TEXT, "Địa chỉ IP")
     assert ip.set_text_contents("127.0.0.1")
@@ -97,39 +118,51 @@ def exercise(app, screenshot):
             and "rtsp://" not in node.get_name() for node in tree(window)))
 
     url = f"rtsp://127.0.0.1:{port}/screen"
-    action(button("Bắt đầu phát"))
-    control(window, role.LABEL, url)
+    def port_closed():
+        with socket.socket() as sock:
+            return sock.connect_ex(("127.0.0.1", port)) != 0
+
+    def start_and_verify(expected_codec):
+        action(button("Bắt đầu phát"))
+        control(window, role.LABEL, url)
+        for widget in (codec, encoder):
+            assert not widget.get_state_set().contains(Atspi.StateType.SENSITIVE)
+        verify_video(url, expected_codec)
+
+    def stop():
+        action(button("Dừng phát"))
+        wait_for("đóng cổng khi dừng", port_closed)
+        button("Bắt đầu phát")
+
+    start_and_verify("h264")
     action(button("Sao chép URL"))
     clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
     wait_for("URL trên clipboard", lambda: clipboard.wait_for_text() == url)
+
+    stop()
+    choose(codec, "H.265", Gdk.KEY_End)
+    start_and_verify("hevc")
+    if nvidia:
+        stop()
+        choose(encoder, "NVIDIA NVENC", Gdk.KEY_End)
+        start_and_verify("hevc")
+
     if screenshot:
         frame = window.get_extents(Atspi.CoordType.SCREEN)
         pixbuf = Gdk.pixbuf_get_from_window(Gdk.get_default_root_window(),
                                             frame.x, frame.y, frame.width, frame.height)
         pixbuf.savev(screenshot, "png", [], [])
 
-    probe = sp.check_output(["ffprobe", "-v", "error", "-rtsp_transport", "tcp", "-count_frames",
-                             "-read_intervals", "%+#3", "-select_streams", "v:0", "-show_entries",
-                             "stream=codec_name,width,height,r_frame_rate,nb_read_frames", "-of",
-                             "json", url], timeout=20)
-    stream, = json.loads(probe)["streams"]
-    assert (stream["codec_name"], stream["width"], stream["height"],
-            stream["r_frame_rate"]) == ("h264", 320, 240, "15/1"), stream
-    assert int(stream["nb_read_frames"]) >= 1, stream
-
-    def port_closed():
-        with socket.socket() as sock:
-            return sock.connect_ex(("127.0.0.1", port)) != 0
-
-    action(button("Dừng phát"))
-    wait_for("đóng cổng khi dừng", port_closed)
-    action(button("Bắt đầu phát"))
-    control(window, role.LABEL, url)
+    if nvidia:
+        stop()
+        choose(codec, "H.264", Gdk.KEY_Home)
+        start_and_verify("h264")
     action(window, "window.close")
     assert app.wait(timeout=8) == 0
     wait_for("đóng cổng khi thoát GUI", port_closed)
-    print("ĐẠT: chọn RIGHT, cấu hình cổng/FPS/bitrate, báo cổng bận, sao chép URL, "
-          "giải mã H.264 320×240 ở 15 fps, dừng, phát lại và đóng GUI.")
+    encoders = "CPU và NVIDIA NVENC" if nvidia else "CPU"
+    print(f"ĐẠT: mặc định H.264/CPU, chọn RIGHT, phục hồi lỗi cổng, sao chép URL, "
+          f"giải mã H.264 và H.265 ({encoders}) ở 320×240/15 fps, dừng và đóng GUI.")
 
 
 def inside(args):
@@ -138,7 +171,7 @@ def inside(args):
         sp.run(["xrandr", "--setmonitor", name, geometry, output], check=True)
     app = sp.Popen([args.binary], start_new_session=True)
     try:
-        exercise(app, args.screenshot)
+        exercise(app, args.screenshot, args.nvidia)
     finally:
         # Dọn cả tiến trình phát nếu một điều kiện nghiệm thu thất bại.
         try:
@@ -152,6 +185,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="Đường dẫn binary hoặc AppImage")
     parser.add_argument("--screenshot", help="Ghi PNG của cửa sổ GUI trên Xvfb khi đang phát")
+    parser.add_argument("--nvidia", action="store_true", help="Kiểm tra thêm H.264 và H.265 trên GPU NVIDIA có NVENC")
     parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.inside:
@@ -172,7 +206,9 @@ def main():
                    str(args.binary.resolve(strict=True))]
         if args.screenshot:
             command.extend(["--screenshot", args.screenshot])
-        sp.run(command, check=True, env=env, timeout=90)
+        if args.nvidia:
+            command.append("--nvidia")
+        sp.run(command, check=True, env=env, timeout=120)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,81 @@
+--- a/sys/nvcodec/gstnvbaseenc.c
++++ b/sys/nvcodec/gstnvbaseenc.c
+@@ -1742,14 +1742,26 @@
+       if (gst_nvenc_cmp_guid (presets[i], nvenc->selected_preset))
+         break;
+     }
++    params->presetGUID = nvenc->selected_preset;
++    params->tuningInfo = NV_ENC_TUNING_INFO_UNDEFINED;
++    /* Current drivers expose only P1-P7. Preserve a legacy preset when
++     * available, otherwise map the default to P4 with low-latency tuning. */
++    if (i == n_presets && gst_nvenc_cmp_guid (nvenc->selected_preset,
++            NV_ENC_PRESET_DEFAULT_GUID)) {
++      for (i = 0; i < n_presets; i++) {
++        if (gst_nvenc_cmp_guid (presets[i], NV_ENC_PRESET_P4_GUID)) {
++          params->presetGUID = presets[i];
++          params->tuningInfo = NV_ENC_TUNING_INFO_LOW_LATENCY;
++          break;
++        }
++      }
++    }
+     g_free (presets);
+     if (i >= n_presets) {
+       GST_ELEMENT_ERROR (nvenc, LIBRARY, SETTINGS, (NULL),
+           ("Selected preset not supported"));
+       return FALSE;
+     }
+-
+-    params->presetGUID = nvenc->selected_preset;
+   }
+
+   params->enablePTD = 1;
+@@ -1763,9 +1775,12 @@
+   preset_config.version = gst_nvenc_get_preset_config_version ();
+   preset_config.presetCfg.version = gst_nvenc_get_config_version ();
+
+-  nv_ret =
+-      NvEncGetEncodePresetConfig (nvenc->encoder,
+-      params->encodeGUID, params->presetGUID, &preset_config);
++  if (params->tuningInfo != NV_ENC_TUNING_INFO_UNDEFINED)
++    nv_ret = NvEncGetEncodePresetConfigEx (nvenc->encoder, params->encodeGUID,
++        params->presetGUID, params->tuningInfo, &preset_config);
++  else
++    nv_ret = NvEncGetEncodePresetConfig (nvenc->encoder, params->encodeGUID,
++        params->presetGUID, &preset_config);
+   if (nv_ret != NV_ENC_SUCCESS) {
+     GST_ELEMENT_ERROR (nvenc, LIBRARY, SETTINGS, (NULL),
+         ("Failed to get encode preset configuration: %d", nv_ret));
+--- a/sys/nvcodec/gstnvenc.c
++++ b/sys/nvcodec/gstnvenc.c
+@@ -141,6 +141,16 @@
+ }
+
+ NVENCSTATUS NVENCAPI
++NvEncGetEncodePresetConfigEx (void *encoder, GUID encodeGUID, GUID presetGUID,
++    NV_ENC_TUNING_INFO tuning, NV_ENC_PRESET_CONFIG *presetConfig)
++{
++  if (nvenc_api.nvEncGetEncodePresetConfigEx == NULL)
++    return NV_ENC_ERR_UNSUPPORTED_PARAM;
++  return nvenc_api.nvEncGetEncodePresetConfigEx (encoder, encodeGUID, presetGUID,
++      tuning, presetConfig);
++}
++
++NVENCSTATUS NVENCAPI
+ NvEncGetEncodeCaps (void *encoder, GUID encodeGUID,
+     NV_ENC_CAPS_PARAM * capsParam, int *capsVal)
+ {
+--- a/sys/nvcodec/plugin.c
++++ b/sys/nvcodec/plugin.c
+@@ -69,6 +69,12 @@
+   GST_DEBUG_CATEGORY_INIT (gst_nvenc_debug, "nvenc", 0, "nvenc");
+   GST_DEBUG_CATEGORY_INIT (gst_nv_decoder_debug, "nvdecoder", 0, "nvdecoder");
+
++  /* The registry must rediscover factories after a GPU/driver becomes visible. */
++  gst_plugin_add_dependency_simple (plugin, "CUDA_VISIBLE_DEVICES,NVIDIA_VISIBLE_DEVICES",
++      "/dev", "nvidia", GST_PLUGIN_DEPENDENCY_FLAG_FILE_NAME_IS_PREFIX);
++  gst_plugin_add_dependency_simple (plugin, NULL, "/usr/lib/x86_64-linux-gnu",
++      "libcuda.so,libnvidia-encode.so", GST_PLUGIN_DEPENDENCY_FLAG_FILE_NAME_IS_PREFIX);
++
+   if (!gst_cuda_load_library ()) {
+     GST_WARNING ("Failed to load cuda library");
+     return TRUE;
