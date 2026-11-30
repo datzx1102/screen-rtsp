@@ -44,5 +44,9 @@ unsquashfs -s -o "$offset" "$publish/$name" >/dev/null
 actual=$(TMPDIR="$stage" "$publish/$name" --appimage-extract-and-run --version)
 [[ $actual = "screen-rtsp $version" ]] || { echo "Version trong AppImage: $actual" >&2; exit 1; }
 (cd "$publish" && sha256sum "$name" > "$name.sha256")
-mv -f -- "$publish/$name" "$publish/$name.sha256" dist/
+# Keep the image and its checksum from the same build if two releases finish together.
+(
+    flock -x 9
+    mv -f -- "$publish/$name" "$publish/$name.sha256" dist/
+) 9<dist
 printf 'Đã tạo %s\n' "dist/$name" "dist/$name.sha256"

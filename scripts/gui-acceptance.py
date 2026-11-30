@@ -161,7 +161,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ, XDG_SESSION_TYPE="x11", GDK_BACKEND="x11", GTK_A11Y="atspi",
                    GSK_RENDERER="cairo", GSETTINGS_BACKEND="memory", GIO_USE_VFS="local")
-        env.pop("WAYLAND_DISPLAY", None)
+        for key in ("WAYLAND_DISPLAY", "AT_SPI_BUS_ADDRESS"):
+            env.pop(key, None)
         for key in ("RUNTIME_DIR", "CACHE_HOME", "CONFIG_HOME", "DATA_HOME", "STATE_HOME"):
             path = Path(tmp, key)
             path.mkdir(mode=0o700)

@@ -19,6 +19,8 @@ Những lần sau có thể nhấp đúp AppImage. Nếu môi trường chặn F
 3. Bấm **Bắt đầu phát**. Khi thấy **Đang phát**, sao chép URL và mở trong VLC qua **Media → Open Network Stream**.
 4. Bấm **Dừng phát** để thay đổi cấu hình. Đóng cửa sổ cũng dừng server. Với X11, hãy dừng trước khi cắm, rút hoặc sắp xếp lại màn hình.
 
+![Cửa sổ đang phát màn hình RIGHT ở 15 fps, với URL để sao chép](docs/giao-dien.png)
+
 Gói mang theo server GStreamer RTSP, encoder H.264, plugin capture và `xrandr`. Máy đích dùng thư viện GTK4, PipeWire, driver đồ họa và phiên đăng nhập của Ubuntu Desktop. Trên GNOME Wayland cần backend `xdg-desktop-portal-gnome`. Hãy mở ứng dụng bằng tài khoản đang dùng desktop.
 
 ## Dùng CLI
