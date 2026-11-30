@@ -9,6 +9,8 @@ Người dùng Ubuntu Desktop chọn một màn hình và phát hình ảnh tr�
 3. Mặc định, server nghe tại `rtsp://127.0.0.1:8554/screen`. Người vận hành có thể chọn địa chỉ IP, cổng, tốc độ khung hình và bitrate. Nhiều client có thể xem đồng thời.
 4. Ctrl+C hoặc SIGTERM kết thúc server và giải phóng cổng. Lỗi chọn màn hình, lỗi cấu hình và cổng đang được dùng phải báo rõ.
 
+Trên X11, vùng pixel của màn hình được chọn theo bố trí RandR tại thời điểm bắt đầu. Người vận hành dừng phiên phát trước khi cắm, rút hoặc sắp xếp lại màn hình rồi chọn lại theo bố trí mới.
+
 ## Điều kiện nghiệm thu
 
 - Qua CLI, phân biệt được lựa chọn hợp lệ và lỗi chọn màn hình.

@@ -1,4 +1,4 @@
-use crate::capture::Capture;
+use crate::capture::{Capture, PIPEWIRE_SOURCE_NAME};
 use gst::glib;
 use gst_rtsp_server::prelude::*;
 use gst_rtsp_server::{gst_rtsp::RTSPLowerTrans, RTSPMedia, RTSPMediaFactory, RTSPServer};
@@ -109,7 +109,7 @@ fn configure_remote(capture: &Capture, media: &RTSPMedia) -> Result<(), String> 
             .downcast::<gst::Bin>()
             .map_err(|_| "Pipeline RTSP thiếu bin nguồn")?;
         let source = bin
-            .by_name("desktop_capture")
+            .by_name(PIPEWIRE_SOURCE_NAME)
             .ok_or("Không tìm thấy nguồn PipeWire trong pipeline RTSP")?;
         source.set_property("fd", remote.as_raw_fd());
         // pipewiresrc borrows this fd, including across state changes.

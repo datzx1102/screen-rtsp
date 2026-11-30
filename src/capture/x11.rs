@@ -25,7 +25,7 @@ impl Monitor {
         // ximagesrc uses inclusive coordinates. Pin caps so a changed desktop
         // geometry cannot silently negotiate a larger, full-root capture.
         format!(
-            "ximagesrc name=desktop_capture startx={} starty={} endx={} endy={} ! capsfilter caps=video/x-raw,width={},height={}",
+            "ximagesrc startx={} starty={} endx={} endy={} ! capsfilter caps=video/x-raw,width={},height={}",
             self.x, self.y, self.x + (self.width - 1), self.y + (self.height - 1), self.width, self.height
         )
     }

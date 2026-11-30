@@ -6,6 +6,8 @@ use std::{env, os::fd::OwnedFd};
 use wayland::Portal;
 use x11::Monitor;
 
+pub const PIPEWIRE_SOURCE_NAME: &str = "desktop_capture";
+
 pub struct Capture(Backend);
 
 enum Backend {

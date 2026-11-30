@@ -1,5 +1,6 @@
 use std::{os::fd::OwnedFd, pin::Pin, sync::Mutex};
 
+use super::PIPEWIRE_SOURCE_NAME;
 use ashpd::{
     desktop::{
         screencast::{CursorMode, PersistMode, Screencast, SourceType},
@@ -69,7 +70,7 @@ impl Portal {
     pub(super) fn source_launch(&self) -> String {
         // The factory replaces the invalid fd with a fresh restricted remote
         // before preparation. An unset fd (-1) connects to the default daemon.
-        format!("pipewiresrc name=desktop_capture path={} fd={} keepalive-time=250 always-copy=true do-timestamp=true", self.node, i32::MAX)
+        format!("pipewiresrc name={PIPEWIRE_SOURCE_NAME} path={} fd={} keepalive-time=250 always-copy=true do-timestamp=true", self.node, i32::MAX)
     }
 
     pub(super) fn open_remote(&self) -> Result<OwnedFd, String> {

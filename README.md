@@ -4,7 +4,7 @@ Phát trực tiếp một màn hình Ubuntu Desktop dưới dạng video H.264. 
 
 ## Dùng nhanh
 
-Trong terminal của phiên desktop đang đăng nhập, chạy từ thư mục dự án sau khi build bản release.
+Trong terminal của phiên desktop đang đăng nhập, chạy từ thư mục dự án. Máy nghiệm thu đã có binary tại `target/release/screen-rtsp` cùng thư viện RTSP trong `target/release/lib/`. Với một checkout mới, làm theo mục **Build trên Ubuntu**.
 
 ```sh
 ./target/release/screen-rtsp list
@@ -23,7 +23,7 @@ Mở URL `rtsp://127.0.0.1:8554/screen` trong VLC bằng **Media → Open Networ
 ffplay -rtsp_transport tcp rtsp://127.0.0.1:8554/screen
 ```
 
-Nhấn **Ctrl+C** trong terminal phát để dừng. Nếu thay đổi bố trí hoặc rút màn hình X11, dừng server rồi chọn lại màn hình để cập nhật vùng capture.
+Nhấn **Ctrl+C** trong terminal phát để dừng. Trên X11, hãy dừng server **trước khi** cắm, rút hoặc đổi bố trí màn hình. Sau đó chọn lại để dùng vùng capture mới.
 
 ### Xem từ máy khác
 
