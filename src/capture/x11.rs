@@ -5,10 +5,10 @@ extern "C" {
     fn XInitThreads() -> std::os::raw::c_int;
 }
 
-pub(super) struct Monitor {
-    name: String,
-    width: u32,
-    height: u32,
+pub(crate) struct Monitor {
+    pub(crate) name: String,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
     x: u32,
     y: u32,
 }
@@ -48,7 +48,7 @@ pub(super) fn select(name: Option<&str>) -> Result<Monitor, String> {
     Ok(monitor)
 }
 
-pub(super) fn monitors() -> Result<Vec<Monitor>, String> {
+pub(crate) fn monitors() -> Result<Vec<Monitor>, String> {
     if env::var_os("DISPLAY").is_none_or(|value| value.is_empty()) {
         return Err("Thiếu DISPLAY. Hãy chạy trong terminal của phiên Ubuntu Desktop.".into());
     }

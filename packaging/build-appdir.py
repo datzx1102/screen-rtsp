@@ -1,0 +1,134 @@
+"""Assemble the Ubuntu desktop payload used by release-appimage.sh."""
+
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+
+ASSETS = Path(__file__).resolve().parent
+APP_ID = "io.github.screenrtsp.ScreenRTSP"
+# Include elements that gst-rtsp-server constructs internally for RTP and RTCP.
+ELEMENTS = (
+    "queue", "videorate", "videoconvert", "videoscale", "x264enc", "rtph264pay",
+    "ximagesrc", "pipewiresrc", "rtpbin", "rtpsession", "multiudpsink", "udpsrc",
+    "appsink", "appsrc",
+)
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True, env={**os.environ, "LC_ALL": "C"})
+
+
+def stage(source, destination, mode=0o644):
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
+    destination.chmod(mode)
+    return Path(source).resolve()
+
+
+def collect_native_files(executable, tree):
+    staged = {stage(executable, tree / "usr/bin/screen-rtsp", 0o755)}
+    xrandr = shutil.which("xrandr")
+    if not xrandr:
+        sys.exit("Cần xrandr từ gói x11-xserver-utils.")
+    staged.add(stage(xrandr, tree / "usr/bin/xrandr", 0o755))
+
+    for name in ELEMENTS:
+        report = output("gst-inspect-1.0", name)
+        match = re.search(r"^\s*Filename\s+(.+)$", report, re.MULTILINE)
+        if not match:
+            sys.exit(f"Không tìm thấy plugin GStreamer cho {name}")
+        plugin = Path(match[1].strip())
+        if plugin.resolve() not in staged:
+            staged.add(stage(plugin, tree / "usr/lib/gstreamer-1.0" / plugin.name))
+
+    scanner = next(p for p in output("dpkg-query", "-L", "libgstreamer1.0-0").splitlines()
+                   if p.endswith("/gst-plugin-scanner"))
+    staged.add(stage(scanner, tree / "usr/libexec/gst-plugin-scanner", 0o755))
+
+    # ldd resolves the transitive closure. GTK/GLib, PipeWire and display drivers
+    # stay on the desktop so its loadable modules share the host ABI.
+    libraries = {}
+    for path in sorted(staged):
+        deps = output("ldd", path)
+        if "=> not found" in deps:
+            sys.exit(f"Thiếu thư viện khi đóng gói {path}:\n{deps}")
+        for soname, origin in re.findall(r"^\s*(\S+) => (/.+?) \(0x", deps, re.MULTILINE):
+            if soname.startswith(("libgst", "libx264.", "liborc-", "libunwind.", "libdw.", "libelf.")):
+                previous = libraries.setdefault(soname, Path(origin).resolve())
+                if not previous.samefile(origin):
+                    sys.exit(f"Hai thư viện khác nhau có cùng SONAME {soname}")
+    for soname, path in libraries.items():
+        staged.add(stage(path, tree / "usr/lib" / soname))
+    staged.discard(executable.resolve())
+    return staged
+
+
+def native_licenses(files, destination):
+    # Use the Debian package database for installed files. Also accept an
+    # extracted Ubuntu sysroot for gst-rtsp-server on build machines.
+    system_paths = {str(path) for path in files}
+    query = subprocess.run(["dpkg-query", "-S", *sorted(system_paths)],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    owners = {}
+    for line in query.stdout.splitlines():
+        if ": " in line:
+            package, filename = line.split(": ", 1)
+            owners[filename] = package.split(":")[0]
+
+    for path in files:
+        package = owners.get(str(path))
+        if package:
+            copyright_file = Path("/usr/share/doc") / package / "copyright"
+        elif path.name.startswith("libgstrtspserver-1.0.so") and "usr" in path.parts:
+            package = "libgstrtspserver-1.0-0"
+            usr = next(parent for parent in path.parents if parent.name == "usr")
+            copyright_file = usr / "share/doc" / package / "copyright"
+        else:
+            sys.exit(f"Chưa tìm được gói Ubuntu sở hữu {path} để kèm thông tin bản quyền.")
+        stage(copyright_file, destination / "ubuntu" / package / "copyright")
+    shutil.copytree("/usr/share/common-licenses", destination / "common-licenses",
+                    symlinks=True)
+
+
+def rust_licenses(destination):
+    metadata = json.loads(output("cargo", "metadata", "--locked", "--format-version", "1",
+                                 "--filter-platform", "x86_64-unknown-linux-gnu"))
+    packages = [p for p in metadata["packages"] if p["source"]]
+    inventory = []
+    for package in packages:
+        name = f'{package["name"]}-{package["version"]}'
+        inventory.append(f'{name}\t{package["license"] or ""}')
+        directory = Path(package["manifest_path"]).parent
+        notices = [p for p in directory.iterdir()
+                   if p.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "COPYRIGHT"))]
+        if package["license_file"]:
+            notices.append(directory / package["license_file"])
+        for notice in notices:
+            if notice.is_file():
+                stage(notice, destination / "rust" / name / notice.name)
+            elif notice.is_dir():
+                shutil.copytree(notice, destination / "rust" / name / notice.name, dirs_exist_ok=True)
+    (destination / "rust-crates.tsv").write_text("\n".join(sorted(inventory)) + "\n")
+
+
+def build(executable, tree):
+    docs = tree / "usr/share/doc/screen-rtsp"
+    stage(ASSETS / "AppRun", tree / "AppRun", 0o755)
+    stage(ASSETS / f"{APP_ID}.desktop", tree / f"usr/share/applications/{APP_ID}.desktop")
+    icon = Path(f"usr/share/icons/hicolor/scalable/apps/{APP_ID}.svg")
+    stage(ASSETS / f"{APP_ID}.svg", tree / icon)
+    (tree / f"{APP_ID}.desktop").symlink_to(f"usr/share/applications/{APP_ID}.desktop")
+    (tree / f"{APP_ID}.svg").symlink_to(icon)
+    (tree / ".DirIcon").symlink_to(icon)
+    stage(ASSETS / "appimage-runtime.LICENSE", docs / "appimage-runtime.LICENSE")
+    native_licenses(collect_native_files(executable, tree), docs)
+    rust_licenses(docs)
+
+
+if __name__ == "__main__":
+    build(Path(sys.argv[1]), Path(sys.argv[2]))

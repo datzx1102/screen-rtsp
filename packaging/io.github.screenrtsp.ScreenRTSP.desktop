@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Screen RTSP
+Comment=Stream a desktop monitor over RTSP
+Comment[vi]=Phát một màn hình qua RTSP
+Exec=screen-rtsp
+Icon=io.github.screenrtsp.ScreenRTSP
+Categories=AudioVideo;Video;
+Terminal=false
+StartupNotify=true

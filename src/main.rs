@@ -1,18 +1,26 @@
 mod capture;
+mod gui;
 mod server;
 
 use clap::{Parser, Subcommand};
 use std::{net::IpAddr, process::ExitCode};
 
+const DEFAULT_BIND: &str = "127.0.0.1";
+const DEFAULT_PORT: u16 = 8554;
+const DEFAULT_FPS: u32 = 30;
+const DEFAULT_BITRATE: u32 = 4000;
+
 #[derive(Parser)]
 #[command(version, about = "Chia sẻ một màn hình Ubuntu Desktop qua RTSP/H.264")]
 struct Cli {
     #[command(subcommand)]
-    command: Action,
+    command: Option<Action>,
 }
 
 #[derive(Subcommand)]
 enum Action {
+    /// Mở cửa sổ chọn màn hình và điều khiển luồng (mặc định).
+    Gui,
     /// Liệt kê màn hình X11 hoặc cách mở bộ chọn màn hình Wayland.
     List,
     /// Chọn màn hình và mở RTSP server tại đường dẫn /screen.
@@ -21,22 +29,23 @@ enum Action {
         #[arg(long, value_name = "TÊN")]
         monitor: Option<String>,
         /// Địa chỉ IP lắng nghe.
-        #[arg(long, default_value = "127.0.0.1")]
+        #[arg(long, default_value = DEFAULT_BIND)]
         bind: IpAddr,
         /// Cổng RTSP (1–65535).
-        #[arg(long, default_value_t = 8554, value_parser = clap::value_parser!(u16).range(1..))]
+        #[arg(long, default_value_t = DEFAULT_PORT, value_parser = clap::value_parser!(u16).range(1..))]
         port: u16,
         /// Số khung hình mỗi giây (1–120).
-        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..=120))]
+        #[arg(long, default_value_t = DEFAULT_FPS, value_parser = clap::value_parser!(u32).range(1..=120))]
         fps: u32,
         /// Bitrate video mục tiêu, tính bằng kbit/s.
-        #[arg(long = "bitrate", default_value_t = 4000, value_parser = clap::value_parser!(u32).range(1..=2048000))]
+        #[arg(long = "bitrate", default_value_t = DEFAULT_BITRATE, value_parser = clap::value_parser!(u32).range(1..=2048000))]
         bitrate_kbps: u32,
     },
 }
 
 fn run(command: Action) -> Result<(), String> {
     match command {
+        Action::Gui => gui::run()?,
         Action::List => println!("{}", capture::list()?),
         Action::Serve {
             monitor,
@@ -53,7 +62,7 @@ fn run(command: Action) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
-    match run(Cli::parse().command) {
+    match run(Cli::parse().command.unwrap_or(Action::Gui)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");

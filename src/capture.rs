@@ -4,7 +4,7 @@ mod x11;
 use std::{env, os::fd::OwnedFd};
 
 use wayland::Portal;
-use x11::Monitor;
+pub(crate) use x11::{monitors, Monitor};
 
 pub const PIPEWIRE_SOURCE_NAME: &str = "desktop_capture";
 
@@ -15,7 +15,7 @@ enum Backend {
     Wayland(Box<Portal>),
 }
 
-fn wayland_session() -> bool {
+pub(crate) fn wayland_session() -> bool {
     match env::var("XDG_SESSION_TYPE").as_deref() {
         Ok("wayland") => true,
         Ok("x11") => false,

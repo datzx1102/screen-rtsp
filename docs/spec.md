@@ -1,6 +1,6 @@
 # Đặc tả screen-rtsp
 
-Người dùng Ubuntu Desktop chọn một màn hình và phát hình ảnh trực tiếp cho RTSP client. Giao diện điều khiển là CLI. Luồng gồm video H.264.
+Người dùng Ubuntu Desktop chọn một màn hình và phát video H.264 trực tiếp cho RTSP client. Có thể thao tác bằng cửa sổ GTK hoặc bằng CLI.
 
 ## Hành vi
 
@@ -11,8 +11,17 @@ Người dùng Ubuntu Desktop chọn một màn hình và phát hình ảnh tr�
 
 Trên X11, vùng pixel của màn hình được chọn theo bố trí RandR tại thời điểm bắt đầu. Người vận hành dừng phiên phát trước khi cắm, rút hoặc sắp xếp lại màn hình rồi chọn lại theo bố trí mới.
 
+## Giao diện và bản phát hành
+
+- Khi mở ứng dụng, cửa sổ cho phép chọn màn hình, IP lắng nghe, cổng, tốc độ khung hình và bitrate. Người dùng chủ động bắt đầu phát. Trên Wayland, desktop mở hộp thoại chọn màn hình sau thao tác bắt đầu.
+- Khi server lắng nghe thành công, cửa sổ hiển thị địa chỉ để người xem kết nối. Nếu khởi động thất bại, người dùng đọc được nguyên nhân và có thể chỉnh cấu hình rồi thử lại trong cùng cửa sổ.
+- Người dùng có thể dừng luồng hoặc đóng cửa sổ để kết thúc phiên phát. Sau khi dừng, có thể đổi màn hình hoặc cổng rồi phát tiếp.
+- Script release tạo AppImage và SHA-256 cho Ubuntu Desktop x86_64. Nhấp đúp mở GUI. Các lệnh CLI vẫn dùng được qua chính tệp AppImage.
+
 ## Điều kiện nghiệm thu
 
 - Qua CLI, phân biệt được lựa chọn hợp lệ và lỗi chọn màn hình.
 - Trên X11 ảo, giải mã bằng RTSP client và đối chiếu nội dung hình với màn hình đã chọn. Kiểm tra kết nối đồng thời, kết nối lại và dừng server.
 - Trên desktop thật, người dùng chọn màn hình và xác nhận bản xem trước cập nhật khi nội dung thay đổi. Ghi riêng kết quả theo loại phiên.
+- Mở GUI từ AppImage trên màn hình ảo, cấu hình và bắt đầu phát, xác minh bằng RTSP client, sau đó kiểm tra cổng được giải phóng khi dừng và khi đóng cửa sổ.
+- Kiểm tra bản phát hành ở một môi trường Ubuntu tách khỏi thư viện và công cụ build. Ghi rõ phiên bản Ubuntu, kiến trúc và phần cứng/desktop được mô phỏng trong lần chạy này.

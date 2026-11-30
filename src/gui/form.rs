@@ -1,0 +1,156 @@
+use crate::{capture, DEFAULT_BIND, DEFAULT_BITRATE, DEFAULT_FPS, DEFAULT_PORT};
+use gtk::{accessible::Property, gio, prelude::*};
+use std::{cell::RefCell, net::IpAddr};
+
+pub(super) struct Form {
+    pub grid: gtk::Grid,
+    pub refresh: gtk::Button,
+    pub wayland: bool,
+    picker: gtk::DropDown,
+    monitors: RefCell<Vec<capture::Monitor>>,
+    bind: gtk::Entry,
+    port: gtk::SpinButton,
+    fps: gtk::SpinButton,
+    bitrate: gtk::SpinButton,
+}
+
+fn field(name: &str, input: &impl IsA<gtk::Widget>) -> gtk::Box {
+    let label = gtk::Label::new(Some(name));
+    label.set_halign(gtk::Align::Start);
+    label.add_css_class("field-label");
+    label.set_mnemonic_widget(Some(input));
+    let group = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    group.append(&label);
+    group.append(input);
+    group
+}
+
+fn spin(max: u32, step: u32, default: u32) -> gtk::SpinButton {
+    let input = gtk::SpinButton::with_range(1.0, f64::from(max), f64::from(step));
+    input.set_value(f64::from(default));
+    input.set_numeric(true);
+    input.set_hexpand(true);
+    input
+}
+
+impl Form {
+    pub fn new() -> Self {
+        let wayland = capture::wayland_session();
+        let grid = gtk::Grid::builder()
+            .column_spacing(16)
+            .row_spacing(16)
+            .column_homogeneous(true)
+            .build();
+        let picker = gtk::DropDown::from_strings(&[]);
+        picker.set_hexpand(true);
+        picker.update_property(&[Property::Label("Màn hình")]);
+        let refresh = gtk::Button::from_icon_name("view-refresh-symbolic");
+        refresh.set_tooltip_text(Some("Làm mới màn hình"));
+        refresh.update_property(&[Property::Label("Làm mới màn hình")]);
+        let source = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        if wayland {
+            let note = gtk::Label::new(Some("Chọn trong hộp thoại Wayland khi bắt đầu phát."));
+            note.set_wrap(true);
+            note.set_xalign(0.0);
+            source.append(&gtk::Image::from_icon_name("video-display-symbolic"));
+            source.append(&note);
+        } else {
+            source.append(&picker);
+            source.append(&refresh);
+        }
+        grid.attach(&field("Màn hình", &source), 0, 0, 2, 1);
+
+        let bind = gtk::Entry::builder()
+            .text(DEFAULT_BIND)
+            .hexpand(true)
+            .build();
+        bind.set_tooltip_text(Some(
+            "Dùng IP của máy phát để cho phép máy khác trong LAN xem.",
+        ));
+        let port = spin(u16::MAX.into(), 1, DEFAULT_PORT.into());
+        let fps = spin(120, 1, DEFAULT_FPS);
+        let bitrate = spin(2_048_000, 100, DEFAULT_BITRATE);
+        grid.attach(&field("Địa chỉ IP", &bind), 0, 1, 1, 1);
+        grid.attach(&field("Cổng", &port), 1, 1, 1, 1);
+        grid.attach(&field("FPS", &fps), 0, 2, 1, 1);
+        grid.attach(&field("Bitrate (kbit/s)", &bitrate), 1, 2, 1, 1);
+        Self {
+            grid,
+            refresh,
+            wayland,
+            picker,
+            monitors: RefCell::default(),
+            bind,
+            port,
+            fps,
+            bitrate,
+        }
+    }
+
+    pub async fn reload(&self) -> Result<(), String> {
+        self.refresh.set_sensitive(false);
+        let result = gio::spawn_blocking(capture::monitors).await;
+        self.refresh.set_sensitive(true);
+        let previous = self.selected_name();
+        self.monitors.borrow_mut().clear();
+        let model = gtk::StringList::new(&[]);
+        self.picker.set_model(Some(&model));
+        let monitors = result.map_err(|_| "Lỗi đọc danh sách màn hình X11.")??;
+        for monitor in &monitors {
+            model.append(&format!(
+                "{} · {} × {}",
+                monitor.name, monitor.width, monitor.height
+            ));
+        }
+        let selected = monitors
+            .iter()
+            .position(|m| Some(&m.name) == previous.as_ref())
+            .unwrap_or(0);
+        self.picker.set_selected(selected as u32);
+        self.monitors.replace(monitors);
+        Ok(())
+    }
+
+    pub fn set_inputs_sensitive(&self, sensitive: bool) {
+        self.picker.set_sensitive(sensitive);
+        self.refresh.set_sensitive(sensitive);
+        self.bind.set_sensitive(sensitive);
+        for spin in [&self.port, &self.fps, &self.bitrate] {
+            spin.set_sensitive(sensitive);
+        }
+    }
+
+    fn selected_name(&self) -> Option<String> {
+        self.monitors
+            .borrow()
+            .get(self.picker.selected() as usize)
+            .map(|monitor| monitor.name.clone())
+    }
+
+    pub fn serve_args(&self) -> Result<Vec<String>, String> {
+        let ip: IpAddr = self.bind.text().trim().parse().map_err(|_| {
+            self.bind.grab_focus();
+            "Địa chỉ IP không hợp lệ. Nhập địa chỉ IPv4 hoặc IPv6 của máy phát."
+        })?;
+        // Commit text still being edited when Start is activated by keyboard.
+        for spin in [&self.port, &self.fps, &self.bitrate] {
+            spin.update();
+        }
+        let mut args = vec![
+            "serve".into(),
+            "--bind".into(),
+            ip.to_string(),
+            "--port".into(),
+            self.port.value_as_int().to_string(),
+            "--fps".into(),
+            self.fps.value_as_int().to_string(),
+            "--bitrate".into(),
+            self.bitrate.value_as_int().to_string(),
+        ];
+        if !self.wayland {
+            let monitor = self.selected_name().ok_or("Hãy chọn một màn hình X11.")?;
+            args.extend(["--monitor".into(), monitor]);
+        }
+        Ok(args)
+    }
+}

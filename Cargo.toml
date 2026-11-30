@@ -1,6 +1,6 @@
 [package]
 name = "screen-rtsp"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.88"
 description = "Stream a selected Ubuntu desktop monitor over RTSP"
@@ -13,4 +13,5 @@ clap = { version = "4.5", features = ["derive"] }
 futures-lite = "2"
 gst = { package = "gstreamer", version = "0.22" }
 gst_rtsp_server = { package = "gstreamer-rtsp-server", version = "0.22" }
+gtk = { package = "gtk4", version = "0.8" }
 libc = "0.2"
