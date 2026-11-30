@@ -1,0 +1,126 @@
+use std::{env, process::Command};
+
+#[link(name = "X11")]
+extern "C" {
+    fn XInitThreads() -> std::os::raw::c_int;
+}
+
+pub(super) struct Monitor {
+    name: String,
+    width: u32,
+    height: u32,
+    x: u32,
+    y: u32,
+}
+
+impl Monitor {
+    pub(super) fn description(&self) -> String {
+        format!(
+            "{}\t{}x{}+{}+{}",
+            self.name, self.width, self.height, self.x, self.y
+        )
+    }
+
+    pub(super) fn source_launch(&self) -> String {
+        // ximagesrc uses inclusive coordinates. Pin caps so a changed desktop
+        // geometry cannot silently negotiate a larger, full-root capture.
+        format!(
+            "ximagesrc name=desktop_capture startx={} starty={} endx={} endy={} ! capsfilter caps=video/x-raw,width={},height={}",
+            self.x, self.y, self.x + (self.width - 1), self.y + (self.height - 1), self.width, self.height
+        )
+    }
+}
+
+pub(super) fn select(name: Option<&str>) -> Result<Monitor, String> {
+    let mut monitors = monitors()?;
+    let monitor = match name {
+        Some(name) => monitors.into_iter().find(|monitor| monitor.name == name).ok_or_else(|| {
+            format!("Không có màn hình hoạt động tên '{name}'. Dùng `screen-rtsp list` để xem các tên hợp lệ.")
+        })?,
+        None if monitors.len() == 1 => monitors.remove(0),
+        None => return Err("Có nhiều màn hình. Dùng `screen-rtsp list`, rồi chạy `screen-rtsp serve --monitor TÊN`.".into()),
+    };
+    // SAFETY: XInitThreads has no arguments. select runs on the main thread
+    // before GStreamer initialization or any local Xlib call.
+    if unsafe { XInitThreads() } == 0 {
+        return Err("Không khởi tạo được Xlib cho capture đa luồng.".into());
+    }
+    Ok(monitor)
+}
+
+pub(super) fn monitors() -> Result<Vec<Monitor>, String> {
+    if env::var_os("DISPLAY").is_none_or(|value| value.is_empty()) {
+        return Err("Thiếu DISPLAY. Hãy chạy trong terminal của phiên Ubuntu Desktop.".into());
+    }
+    let output = Command::new("xrandr")
+        .arg("--listactivemonitors")
+        .env("LC_ALL", "C")
+        .output()
+        .map_err(|e| format!("Không chạy được xrandr ({e}). Kiểm tra gói x11-xserver-utils."))?;
+    if !output.status.success() {
+        return Err(format!(
+            "Không đọc được màn hình X11. {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let listing = String::from_utf8(output.stdout)
+        .map_err(|_| "Danh sách màn hình xrandr không phải UTF-8.")?;
+    let mut monitors = Vec::new();
+    for line in listing
+        .lines()
+        .skip(1)
+        .filter(|line| !line.trim().is_empty())
+    {
+        monitors.push(
+            parse_monitor(line)
+                .ok_or_else(|| format!("Không đọc được vùng màn hình từ xrandr: {line}"))?,
+        );
+    }
+    if monitors.is_empty() {
+        return Err("xrandr không tìm thấy màn hình hoạt động.".into());
+    }
+    Ok(monitors)
+}
+
+fn parse_monitor(line: &str) -> Option<Monitor> {
+    // xrandr prints "0: +*NAME WIDTH/mmxHEIGHT/mm+X+Y [output ...]".
+    // Logical monitors can have a name containing spaces and zero outputs.
+    let (_, rest) = line.split_once(':')?;
+    let rest = rest
+        .trim_start()
+        .trim_start_matches('+')
+        .trim_start_matches('*');
+    for token in rest.split_whitespace() {
+        if let Some((width, height, x, y)) = geometry(token) {
+            let name = rest.split_once(token)?.0.trim_end();
+            if !name.is_empty() {
+                return Some(Monitor {
+                    name: name.to_owned(),
+                    width,
+                    height,
+                    x,
+                    y,
+                });
+            }
+        }
+    }
+    None
+}
+
+fn geometry(token: &str) -> Option<(u32, u32, u32, u32)> {
+    let mut parts = token.split('+');
+    let (width, height) = parts.next()?.split_once('x')?;
+    let width: u32 = width.split_once('/')?.0.parse().ok()?;
+    let height: u32 = height.split_once('/')?.0.parse().ok()?;
+    let x: u32 = parts.next()?.parse().ok()?;
+    let y: u32 = parts.next()?.parse().ok()?;
+    if parts.next().is_some()
+        || width < 2
+        || height < 2
+        || x.checked_add(width)? > i32::MAX as u32
+        || y.checked_add(height)? > i32::MAX as u32
+    {
+        return None;
+    }
+    Some((width, height, x, y))
+}

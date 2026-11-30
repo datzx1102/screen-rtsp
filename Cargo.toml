@@ -1,0 +1,16 @@
+[package]
+name = "screen-rtsp"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "Stream a selected Ubuntu desktop monitor over RTSP"
+publish = false
+
+[dependencies]
+ashpd = { version = "=0.8.2", default-features = false, features = ["async-std"] }
+async-io = "2"
+clap = { version = "4.5", features = ["derive"] }
+futures-lite = "2"
+gst = { package = "gstreamer", version = "0.22" }
+gst_rtsp_server = { package = "gstreamer-rtsp-server", version = "0.22" }
+libc = "0.2"
