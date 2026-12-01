@@ -4,7 +4,7 @@ Phát trực tiếp một màn hình Ubuntu Desktop qua RTSP. Mặc định vide
 
 ## Chạy AppImage trên máy Ubuntu khác
 
-Chép `screen-rtsp-0.3.0-x86_64.AppImage` và tệp `.sha256` từ `dist/` sang cùng một thư mục trên Ubuntu Desktop x86_64. Trong thư mục đó, kiểm tra tệp và cấp quyền chạy một lần.
+Tải AppImage và tệp SHA-256 từ [GitHub Releases](https://github.com/datzx1102/screen-rtsp/releases/latest). Nếu build trên máy của bạn, chép `screen-rtsp-0.3.0-x86_64.AppImage` và tệp `.sha256` từ `dist/` sang cùng một thư mục trên Ubuntu Desktop x86_64. Trong thư mục đó, kiểm tra tệp và cấp quyền chạy một lần.
 
 ```sh
 sha256sum -c screen-rtsp-0.3.0-x86_64.AppImage.sha256
@@ -124,3 +124,7 @@ sudo apt install at-spi2-core python3-gi gir1.2-atspi-2.0 gir1.2-gtk-3.0
 Bài X11 chạy Xvfb riêng, dựng hai màn hình cạnh nhau rồi kiểm tra pixel, kích thước, codec, đổi nội dung khi đang xem, hai client và kết nối lại. Bài portal chạy D-Bus riêng để kiểm tra yêu cầu chọn đúng một màn hình, hủy hộp thoại và thu hồi quyền. Có thể truyền đường dẫn binary release vào cả hai script.
 
 Khi nghiệm thu trên desktop thật, mở luồng trong client, di chuyển một cửa sổ trên màn hình đã chọn rồi đối chiếu với bản xem trước. Kết quả đã chạy trên máy phát nằm trong [nhật ký nghiệm thu](WORKLOG.md).
+
+### Phát hành trên GitHub
+
+GitHub Actions kiểm tra pull request và các lần push vào `main` trên Ubuntu 22.04. Để tạo bản phát hành mới, cập nhật phiên bản trong Cargo.toml và Cargo.lock, commit, tạo tag dạng `vX.Y.Z` khớp với phiên bản đó rồi push tag. Sau khi kiểm thử CLI, RTSP và GUI thành công, workflow đưa AppImage cùng SHA-256 lên GitHub Releases. Bài kiểm thử trên runner dùng CPU.

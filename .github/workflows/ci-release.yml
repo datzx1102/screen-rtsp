@@ -1,0 +1,75 @@
+name: Test and release
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libx11-dev libgstrtspserver-1.0-dev \
+            gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-x \
+            gstreamer1.0-pipewire x11-xserver-utils xvfb xauth ffmpeg dbus-daemon \
+            at-spi2-core python3-dbus python3-gi gir1.2-atspi-2.0 gir1.2-gtk-3.0 \
+            meson ninja-build patch libffmpeg-nvenc-dev squashfs-tools
+          rustup update stable
+          rustup default stable
+          rustup component add clippy rustfmt
+      - name: Check Rust and test CLI
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+          cargo build --locked
+          python3 scripts/acceptance.py
+          /usr/bin/python3 scripts/portal-acceptance.py target/debug/screen-rtsp
+      - name: Build AppImage and test GUI
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          ./scripts/release-appimage.sh
+          (cd dist && sha256sum -c *.sha256)
+          /usr/bin/python3 scripts/gui-acceptance.py dist/*.AppImage
+      - name: Check release tag matches package version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[0].version')
+          test "$GITHUB_REF_NAME" = "v$version"
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          name: release-files
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: dist
+      - name: Publish verified AppImage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum -c *.sha256)
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Screen RTSP ${GITHUB_REF_NAME}" --generate-notes dist/*.AppImage dist/*.sha256
