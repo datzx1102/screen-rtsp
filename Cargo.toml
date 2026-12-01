@@ -1,6 +1,6 @@
 [package]
 name = "screen-rtsp"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 rust-version = "1.88"
 description = "Stream a selected Ubuntu desktop monitor over RTSP"
