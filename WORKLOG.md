@@ -1,5 +1,9 @@
 # Nhật ký nghiệm thu
 
+## 01/12/2026 · Khôi phục H.264 trên DP-6 trong 0.3.5
+
+Đã tái hiện lỗi khung hỏng trên TCP và UDP ở v0.3.3 khi phát H.264/CPU từ DP-6 ở 1920×1080. Bài hồi quy 1080p với FFmpeg -xerror thất bại trên AppImage cũ. Đổi khoảng chèn SPS/PPS của rtph264pay sang một giây để tránh chèn giữa các slice của cùng khung IDR. Sau khi chuyển cổng 8554 sang AppImage local 0.3.5, FFmpeg giải mã sạch 120 khung cho mỗi transport trên DP-6 thật, GStreamer nhận 1920×1080 ở 30 FPS.
+
 ## 01/12/2026 · CPU tiến trình trên thang toàn máy 0.3.4
 
 Kiểm thử quy đổi CPU trên máy 8 CPU logic, bao gồm trường hợp dùng nhiều lõi, bão hòa và không lấy được số CPU online. Sáu kiểm thử Rust, fmt và Clippy đạt. Trên X11 ảo, CLI in đủ chỉ số luồng, hệ thống và hai client TCP/UDP với báo cáo RTCP; CPU tiến trình trong lần chạy này từ 2,8% đến 3,4%. Đã xác minh SHA-256 và nghiệm thu hai tab của AppImage local.

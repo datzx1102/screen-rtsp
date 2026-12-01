@@ -126,10 +126,16 @@ impl VideoEncoding {
                 ("NV12", encoder)
             }
         };
+        // GStreamer 1.20 inserts SPS/PPS before every IDR slice at -1.
+        // Limit reinsertion to once per second so a multi-slice frame stays intact.
+        let config_interval = match self.codec {
+            VideoCodec::H264 => 1,
+            VideoCodec::H265 => -1,
+        };
         let dimensions = self.resolution.caps();
         Ok(format!(
             "video/x-raw,format={format},{dimensions} \
-             ! {encoder} name=encoder ! rtp{codec}pay name=pay0 pt=96 config-interval=-1"
+             ! {encoder} name=encoder ! rtp{codec}pay name=pay0 pt=96 config-interval={config_interval}"
         ))
     }
 }

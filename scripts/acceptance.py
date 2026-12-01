@@ -116,6 +116,22 @@ def check_stream(binary, directory, codec, encoder):
           "hai client TCP/UDP, kết nối lại, cổng bận và SIGTERM.", flush=True)
 
 
+def check_h264_keyframes(binary):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    url = f"rtsp://127.0.0.1:{port}/screen"
+    with child(binary, "serve", "--monitor", "RIGHT", "--port", str(port),
+               "--resolution", "1080p") as server:
+        assert select.select([server.stdout], [], [], 10)[0]
+        assert url in server.stdout.readline().decode()
+        for transport in ("tcp", "udp"):
+            result = run("ffmpeg", "-nostdin", "-v", "warning", "-xerror", "-rtsp_transport",
+                         transport, "-i", url, "-frames:v", "95", "-f", "null", "-", check=False)
+            assert result.returncode == 0, result.stderr
+    print("ĐẠT: giải mã H.264 1080p qua nhiều keyframe trên TCP và UDP.", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     default = Path(__file__).resolve().parents[1] / "target/debug/screen-rtsp"
@@ -126,6 +142,7 @@ def main():
     binary = args.binary.resolve(strict=True)
     if args.inside_xvfb:
         configure_monitors(binary)
+        check_h264_keyframes(binary)
         with tempfile.TemporaryDirectory() as tmp:
             for encoder in (["cpu", "nvidia"] if args.nvidia else ["cpu"]):
                 for codec in ("h264", "h265"):
