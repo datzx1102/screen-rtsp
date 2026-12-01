@@ -1,4 +1,5 @@
 mod form;
+mod monitor;
 mod session;
 
 use form::Form;
@@ -37,7 +38,7 @@ struct Panel {
     status: gtk::Label,
     link: gtk::Box,
     url: gtk::Label,
-    stats: gtk::Label,
+    monitor: monitor::Monitor,
     child: RefCell<Option<gio::Subprocess>>,
     stopping: Cell<bool>,
     closing: Cell<bool>,
@@ -48,12 +49,13 @@ impl Panel {
         let window = gtk::ApplicationWindow::builder()
             .application(app)
             .title("Screen RTSP")
-            .default_width(440)
+            .default_width(540)
             .build();
         window.set_titlebar(Some(&gtk::HeaderBar::new()));
         let css = gtk::CssProvider::new();
         css.load_from_data(
             ".stream-panel { padding: 20px 22px; }
+             .monitor-panel { padding: 14px 18px; }
              .field-label { font-weight: 600; }
              .stream-url { border-radius: 8px; padding: 6px 8px;
                  background-color: alpha(@theme_fg_color, 0.06); }
@@ -72,7 +74,14 @@ impl Panel {
         column.add_css_class("stream-panel");
         window.set_child(Some(&column));
         let form = Form::new();
-        column.append(&form.grid);
+        let tabs = gtk::Notebook::new();
+        let settings = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        settings.add_css_class("stream-panel");
+        settings.append(&form.grid);
+        tabs.append_page(&settings, Some(&gtk::Label::new(Some("Cài đặt"))));
+        let monitor = monitor::Monitor::new();
+        tabs.append_page(&monitor.page, Some(&gtk::Label::new(Some("Giám sát"))));
+        column.append(&tabs);
         column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let footer = gtk::Box::new(gtk::Orientation::Horizontal, 14);
         let status = gtk::Label::builder()
@@ -114,8 +123,6 @@ impl Panel {
         link.set_visible(false);
         column.append(&link);
 
-        let stats = gtk::Label::builder().xalign(0.0).visible(false).build();
-        column.append(&stats);
         let panel = Rc::new(Self {
             window: window.downgrade(),
             form,
@@ -123,7 +130,7 @@ impl Panel {
             status,
             link,
             url,
-            stats,
+            monitor,
             child: RefCell::default(),
             stopping: Cell::new(false),
             closing: Cell::new(false),
@@ -232,8 +239,15 @@ impl Panel {
                         }
                     } else if let Some(text) = line.strip_prefix("RTSP stats ") {
                         if self.link.is_visible() && !self.stopping.get() {
-                            self.stats.set_text(text);
-                            self.stats.set_visible(true);
+                            self.monitor.summary.set_text(text);
+                        }
+                    } else if let Some(text) = line.strip_prefix("RTSP monitor ") {
+                        if !self.stopping.get() {
+                            self.monitor.update(text);
+                        }
+                    } else if let Some(text) = line.strip_prefix("RTSP clients ") {
+                        if !self.stopping.get() {
+                            self.monitor.clients.set_text(&text.replace('\t', "\n"));
                         }
                     } else if !line.trim().is_empty() {
                         last_message = line.trim().chars().take(500).collect();
@@ -250,7 +264,7 @@ impl Panel {
         let finished = child.wait_future().await;
         self.child.take();
         self.link.set_visible(false);
-        self.stats.set_visible(false);
+        self.monitor.clear();
         self.form.set_inputs_sensitive(true);
         self.action.set_sensitive(true);
         self.action.set_label("Bắt đầu phát");
@@ -284,7 +298,7 @@ impl Panel {
         }
         self.action.set_sensitive(false);
         self.link.set_visible(false);
-        self.stats.set_visible(false);
+        self.monitor.clear();
         self.message("Đang dừng…", false);
         child.send_signal(libc::SIGTERM);
         glib::timeout_add_local_once(Duration::from_secs(2), move || {

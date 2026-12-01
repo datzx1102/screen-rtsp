@@ -7,11 +7,6 @@ use gtk::{accessible::Property, gio, prelude::*};
 use std::{cell::RefCell, net::IpAddr};
 
 const CODECS: [(VideoCodec, &str); 2] = [(VideoCodec::H264, "H.264"), (VideoCodec::H265, "H.265")];
-const RESOLUTIONS: [(Resolution, &str); 3] = [
-    (Resolution::Original, "Gốc"),
-    (Resolution::FullHd, "1080p"),
-    (Resolution::Hd, "720p"),
-];
 const ENCODERS: [(Encoder, &str); 2] = [(Encoder::Cpu, "CPU"), (Encoder::Nvidia, "NVIDIA NVENC")];
 
 pub(super) struct Form {
@@ -25,6 +20,7 @@ pub(super) struct Form {
     codec: gtk::DropDown,
     encoder: gtk::DropDown,
     resolution: gtk::DropDown,
+    dimensions: gtk::Entry,
     fps: gtk::SpinButton,
     bitrate: gtk::SpinButton,
 }
@@ -96,8 +92,16 @@ impl Form {
         let port = spin(u16::MAX.into(), 1, DEFAULT_PORT.into());
         let codec = encoding_picker(&CODECS);
         let encoder = encoding_picker(&ENCODERS);
-        let resolution = encoding_picker(&RESOLUTIONS);
-        grid.attach(&field("Độ phân giải đầu ra", &resolution), 0, 4, 2, 1);
+        let resolution = gtk::DropDown::from_strings(&["Gốc", "1080p", "720p", "Tùy chỉnh"]);
+        let dimensions = gtk::Entry::builder().placeholder_text("2560x1080").build();
+        let custom = field("Rộng × cao (px)", &dimensions);
+        custom.set_visible(false);
+        resolution.connect_selected_notify({
+            let custom = custom.clone();
+            move |picker| custom.set_visible(picker.selected() == 3)
+        });
+        grid.attach(&custom, 1, 4, 1, 1);
+        grid.attach(&field("Độ phân giải đầu ra", &resolution), 0, 4, 1, 1);
         let fps = spin(120, 1, DEFAULT_FPS);
         let bitrate = spin(2_048_000, 100, DEFAULT_BITRATE);
         grid.attach(&field("Địa chỉ IP", &bind), 0, 1, 1, 1);
@@ -117,6 +121,7 @@ impl Form {
             codec,
             encoder,
             resolution,
+            dimensions,
             fps,
             bitrate,
         }
@@ -152,6 +157,7 @@ impl Form {
         }
         self.refresh.set_sensitive(sensitive);
         self.bind.set_sensitive(sensitive);
+        self.dimensions.set_sensitive(sensitive);
         for spin in [&self.port, &self.fps, &self.bitrate] {
             spin.set_sensitive(sensitive);
         }
@@ -179,14 +185,23 @@ impl Form {
         let (encoder, _) = ENCODERS
             .get(self.encoder.selected() as usize)
             .ok_or("Hãy chọn bộ mã hóa.")?;
-        let (resolution, _) = RESOLUTIONS
-            .get(self.resolution.selected() as usize)
-            .ok_or("Hãy chọn độ phân giải.")?;
+        let resolution = match self.resolution.selected() {
+            0 => "original".into(),
+            1 => "1080p".into(),
+            2 => "720p".into(),
+            _ => {
+                let text = self.dimensions.text();
+                if !matches!(text.parse::<Resolution>()?, Resolution::Custom(_, _)) {
+                    return Err("Nhập độ phân giải theo dạng 2560x1080.".into());
+                }
+                text.to_string()
+            }
+        };
         let mut args = vec![
             "serve".into(),
             "--stats".into(),
             "--resolution".into(),
-            resolution.as_str().into(),
+            resolution,
             "--bind".into(),
             ip.to_string(),
             "--port".into(),

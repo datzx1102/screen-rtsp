@@ -1,5 +1,9 @@
 # Nhật ký nghiệm thu
 
+## 01/12/2026 · Hai tab, độ phân giải tùy chỉnh và giám sát 0.3.3
+
+Đã chạy Rust fmt, Clippy, năm kiểm thử Rust và bộ kiểm tra CLI TCP/UDP cho H.264/H.265 trên CPU/NVIDIA. GUI từ AppImage chuyển được giữa hai tab. Đã giải mã đúng 880×312 và ba preset, từ chối chiều lẻ 881×312, rồi phát lại được trong cùng cửa sổ. Hai client GStreamer trên loopback, một UDP và một TCP, nhận số đo mất gói và jitter riêng sau khi gửi RTCP. GUI cập nhật số client, FPS, bitrate, tổng gửi, kích thước thực, CPU, NVENC, hàng đợi và độ trễ encoder. Trên Wayland ảo, PipeWire phát 408×306 và FFmpeg nhận đúng màu sau khi ngắt, đổi nội dung rồi kết nối lại. Bản local chạy bằng chế độ giải nén AppImage.
+
 ## 01/12/2026 · Độ phân giải và thống kê 0.3.2
 
 GUI AppImage chạy trên X11 ảo đã phát nguồn 320×240 ở kích thước gốc, 1280×720 và 1920×1080. FFprobe xác minh kích thước đầu ra và giải mã hình. Hai client FFmpeg chạy đồng thời cho thấy GUI chuyển từ 0 đến 1, 2 rồi về 0 khi đóng client. Trong lúc xem, FPS và bitrate đo được đều dương. Đã thử CPU và NVIDIA NVENC, H.264 và H.265. Bài CLI riêng kiểm tra cả bốn tổ hợp qua TCP/UDP, pixel, kết nối lại và đóng cổng. Bài kiểm thử hàng đợi làm chậm đầu ra, kiểm tra có khung thực sự bị bỏ và tổng số khung ra cùng số bị bỏ bằng 100 khung đầu vào. Đã xác minh checksum AppImage local và phiên bản 0.3.2.

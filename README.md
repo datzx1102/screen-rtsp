@@ -19,11 +19,21 @@ Những lần sau có thể nhấp đúp AppImage. Nếu môi trường chặn F
 3. Bấm **Bắt đầu phát**. Khi thấy **Đang phát**, sao chép URL và mở trong VLC qua **Media → Open Network Stream**.
 4. Bấm **Dừng phát** để thay đổi cấu hình. Đóng cửa sổ cũng dừng server. Với X11, hãy dừng trước khi cắm, rút hoặc sắp xếp lại màn hình.
 
-**Độ phân giải đầu ra** mặc định là **Gốc**. Chọn **1080p** (1920×1080) hoặc **720p** (1280×720) để xuất đúng kích thước đó. Hình giữ nguyên tỷ lệ và có viền nếu màn hình nguồn khác tỷ lệ 16:9. CLI tương ứng là `serve --resolution original|1080p|720p`.
+Trong tab **Cài đặt**, chọn **Gốc**, **1080p**, **720p** hoặc **Tùy chỉnh**. Với tùy chỉnh, nhập rộng × cao, ví dụ `2560x1080` hoặc `1080x1920`. Mỗi chiều phải chẵn, từ 2 đến 32766 pixel; kích thước sử dụng được còn phụ thuộc encoder. Hình giữ đúng tỷ lệ, có viền nếu tỷ lệ nguồn khác tỷ lệ đầu ra. CLI hỗ trợ cùng cú pháp, ví dụ `serve --resolution 2560x1080`.
 
-Khi đang phát, GUI cập nhật thống kê mỗi giây. Số client đếm kết nối RTSP đang PLAY. FPS và kbit/s đo tại đầu ra encoder, tính một lần cho luồng dùng chung. Số khung bị bỏ là tổng số khung bị loại do hàng đợi trước encoder đầy kể từ khi bấm bắt đầu phát. Có thể xem cùng dòng thống kê trong CLI với `serve --stats`.
+Tab **Giám sát** cập nhật mỗi giây. Có thể đọc các thông tin này bằng CLI với `serve --stats`.
 
-![Cửa sổ đang phát màn hình RIGHT ở 15 fps, dùng H.265 và NVIDIA NVENC](docs/giao-dien.png)
+| Chỉ số | Cách đọc |
+| --- | --- |
+| Client, FPS, bitrate, khung bị bỏ | Số kết nối đang PLAY, khung/giây và kbit/s thực tại đầu ra encoder dùng chung, tổng khung bị loại ở hàng đợi trước encoder từ đầu phiên. |
+| Đầu ra và phiên phát | Kích thước video encoder đã thương lượng và số giây từ khi server bắt đầu. |
+| Tổng gửi | Tốc độ gửi tổng cộng qua các socket TCP của server và các đích UDP, gồm dữ liệu RTP/RTCP và điều khiển RTSP. |
+| Hàng đợi và độ trễ encode | Số khung đang chờ trên sức chứa, và thời gian trung bình từ đầu vào đến đầu ra encoder của các khung khớp timestamp trong kỳ đo. |
+| CPU và NVENC | CPU của tiến trình phát, 100% tương ứng một lõi. NVENC là mức sử dụng bộ mã hóa trên từng GPU của máy, lấy từ `nvidia-smi` khoảng hai giây một lần. Dấu — nghĩa là chưa có số đo. |
+| Client RTSP | IP, giao thức TCP/UDP, trạng thái, thời gian kết nối và cổng tương ứng. Mất gói (%) và jitter (ms) lấy từ báo cáo RTCP gần nhất của chính client. Khi client chưa gửi báo cáo phù hợp, giao diện hiển thị **chưa có RTCP**. |
+
+
+![Tab Giám sát với hai client TCP và UDP](docs/giao-dien.png)
 
 Gói mang theo server GStreamer RTSP, bộ mã hóa CPU x264/x265, plugin NVIDIA NVENC, plugin capture và `xrandr`. Máy đích dùng thư viện GTK4, PipeWire, driver đồ họa và phiên đăng nhập của Ubuntu Desktop. Trên GNOME Wayland cần backend `xdg-desktop-portal-gnome`. Hãy mở ứng dụng bằng tài khoản đang dùng desktop. Để dùng NVENC, máy phát cần GPU NVIDIA hỗ trợ chuẩn đã chọn và driver NVIDIA Linux có thư viện NVENC. Với lựa chọn CPU, ứng dụng dùng bộ mã hóa phần mềm và chạy được trên máy không có GPU NVIDIA.
 

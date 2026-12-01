@@ -15,3 +15,5 @@ Từ 0.2.0, định dạng triển khai là AppImage Type 2 cho Ubuntu Desktop x
 Trên Ubuntu 22.04, bước đóng gói gọi `scripts/build-nvcodec.sh` để build plugin GStreamer 1.20 có hỗ trợ preset P4 khi driver NVIDIA chỉ cung cấp preset mới. Gói kèm mã nguồn, bản vá và thư viện mã hóa CPU. Máy build có thể tạo AppImage khi không có GPU. Máy phát chỉ cần GPU NVIDIA và driver NVENC khi người vận hành chọn NVIDIA.
 
 `src/stats.rs` gắn probe ở đầu ra encoder và đếm khoảng trống trong số thứ tự khung ở đầu ra hàng đợi leaky khi bật `--stats`. Timer lấy trạng thái RTSP của các client. GUI nhận các dòng `RTSP stats` từ tiến trình con. Các preset độ phân giải được áp dụng ở caps sau videoscale.
+
+Tab Giám sát nhận thêm các dòng `RTSP monitor` và `RTSP clients`. `src/stats/clients.rs` đọc bộ đếm TCP Linux, các bộ đếm multiudpsink và đối chiếu báo cáo RTCP theo endpoint cùng SSRC. `src/stats/system.rs` đo thời gian CPU của tiến trình và lấy thông tin NVENC ngoài main loop.

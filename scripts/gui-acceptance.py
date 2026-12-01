@@ -73,7 +73,7 @@ def choose(picker, target, key):
     action(toggle)
     wait_for(f"mở lựa chọn {target}", lambda: any(
         node.get_name().startswith(target) for node in tree(picker)))
-    for press in (key, Gdk.KEY_Return):
+    for press in (*(key if isinstance(key, tuple) else (key,)), Gdk.KEY_Return):
         assert Atspi.generate_keyboard_event(press, None, Atspi.KeySynthType.SYM)
     wait_for(f"chọn {target}", lambda: any(
         node.get_name().startswith(target) for node in tree(toggle)))
@@ -137,7 +137,14 @@ def exercise(app, screenshot, nvidia):
         wait_for("đóng cổng khi dừng", port_closed)
         button("Bắt đầu phát")
 
+    def tab(name):
+        label = control(window, role.LABEL, name)
+        rect = label.get_extents(Atspi.CoordType.SCREEN)
+        assert Atspi.generate_mouse_event(rect.x + rect.width // 2, rect.y + rect.height // 2, "b1c")
+
+
     start_and_verify("h264")
+    tab("Giám sát")
     def stats_match(clients):
         for node in tree(window):
             if node.get_role() != role.LABEL:
@@ -150,18 +157,43 @@ def exercise(app, screenshot, nvidia):
     wait_for("0 client", lambda: stats_match(0))
     with ExitStack() as viewers:
         for count in (1, 2):
-            viewer = sp.Popen(["ffmpeg", "-nostdin", "-loglevel", "error", "-rtsp_transport", "tcp",
-                               "-i", url, "-c:v", "copy", "-f", "null", "-"], stdout=sp.DEVNULL)
+            transport = "udp" if count == 1 else "tcp"
+            viewer = sp.Popen(["gst-launch-1.0", "-q", "rtspsrc", f"location={url}",
+                               f"protocols={transport}", "latency=100", "!", "rtph264depay",
+                               "!", "fakesink"], stdout=sp.DEVNULL)
             viewers.callback(viewer.wait, 5)
             viewers.callback(viewer.terminate)
             wait_for(f"{count} client với FPS và bitrate đo được", lambda: stats_match(count))
+        def monitor_values():
+            labels = " ".join(node.get_name() for node in tree(window)
+                               if node.get_role() == role.LABEL)
+            return (all(value in labels for value in ("320 × 240", "CPU tiến trình", "NVENC",
+                      "Hàng đợi", "127.0.0.1 · TCP", "127.0.0.1 · UDP"))
+                    and re.search(r"Tổng gửi [1-9][0-9.]* kbit/s", labels)
+                    and re.search(r"Độ trễ encode [0-9.]+ ms", labels)
+                    and len(re.findall(r"mất [0-9.]+% · jitter [0-9.]+ ms", labels)) == 2)
+        wait_for("thông số và hai transport", monitor_values)
+        if screenshot:
+            frame = window.get_extents(Atspi.CoordType.SCREEN)
+            pixbuf = Gdk.pixbuf_get_from_window(Gdk.get_default_root_window(),
+                                                frame.x, frame.y, frame.width, frame.height)
+            pixbuf.savev(screenshot, "png", [], [])
     wait_for("số client về 0 khi ngắt", lambda: stats_match(0))
     action(button("Sao chép URL"))
     clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
     wait_for("URL trên clipboard", lambda: clipboard.wait_for_text() == url)
 
     stop()
-    choose(resolution, "720p", Gdk.KEY_End)
+    tab("Cài đặt")
+    choose(resolution, "Tùy chỉnh", Gdk.KEY_End)
+    size = control(window, role.TEXT, "Rộng × cao (px)")
+    assert size.set_text_contents("881x312")
+    action(button("Bắt đầu phát"))
+    wait_for("cảnh báo kích thước lẻ", lambda: any("số chẵn" in n.get_name() for n in tree(window)))
+    assert size.set_text_contents("880x312")
+    start_and_verify("h264", (880, 312))
+    stop()
+    choose(resolution, "720p", Gdk.KEY_Up)
     choose(codec, "H.265", Gdk.KEY_End)
     start_and_verify("hevc", (1280, 720))
     stop()
@@ -172,11 +204,6 @@ def exercise(app, screenshot, nvidia):
         choose(encoder, "NVIDIA NVENC", Gdk.KEY_End)
         start_and_verify("hevc", (1920, 1080))
 
-    if screenshot:
-        frame = window.get_extents(Atspi.CoordType.SCREEN)
-        pixbuf = Gdk.pixbuf_get_from_window(Gdk.get_default_root_window(),
-                                            frame.x, frame.y, frame.width, frame.height)
-        pixbuf.savev(screenshot, "png", [], [])
 
     if nvidia:
         stop()
@@ -187,7 +214,7 @@ def exercise(app, screenshot, nvidia):
     wait_for("đóng cổng khi thoát GUI", port_closed)
     encoders = "CPU và NVIDIA NVENC" if nvidia else "CPU"
     print(f"ĐẠT: mặc định H.264/CPU, chọn RIGHT, phục hồi lỗi cổng, sao chép URL, "
-          f"giải mã H.264 và H.265 ({encoders}) ở 15 fps, chọn Gốc/720p/1080p, thống kê 0/1/2 client, dừng và đóng GUI.")
+          f"giải mã H.264 và H.265 ({encoders}) ở 15 fps, kiểm tra cả kích thước tùy chỉnh, hai tab, 0/1/2 client, RTCP và thống kê encoder, dừng và đóng GUI.")
 
 
 def inside(args):

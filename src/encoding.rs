@@ -33,38 +33,51 @@ impl Encoder {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Resolution {
     #[default]
     Original,
-    #[value(name = "1080p")]
     FullHd,
-    #[value(name = "720p")]
     Hd,
+    Custom(u32, u32),
+}
+
+impl std::str::FromStr for Resolution {
+    type Err = String;
+    fn from_str(value: &str) -> Result<Self, String> {
+        match value.trim() {
+            "original" => Ok(Self::Original),
+            "1080p" => Ok(Self::FullHd),
+            "720p" => Ok(Self::Hd),
+            value => {
+                let dimensions = value.split_once(['x', 'X', '×']).and_then(|(w, h)| {
+                    Some((w.trim().parse::<u32>().ok()?, h.trim().parse::<u32>().ok()?))
+                });
+                match dimensions {
+                    Some((w,h)) if [w,h].iter().all(|n| (2..=32766).contains(n) && n % 2 == 0) => Ok(Self::Custom(w,h)),
+                    _ => Err("Nhập rộng × cao, ví dụ 2560x1080. Mỗi chiều phải là số chẵn từ 2 đến 32766.".into()),
+                }
+            }
+        }
+    }
 }
 
 impl Resolution {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Original => "original",
-            Self::FullHd => "1080p",
-            Self::Hd => "720p",
-        }
-    }
-
-    fn caps(self) -> &'static str {
-        match self {
-            Self::Original => "width=(int)[2,32766,2],height=(int)[2,32766,2]",
-            Self::FullHd => "width=1920,height=1080,pixel-aspect-ratio=1/1",
-            Self::Hd => "width=1280,height=720,pixel-aspect-ratio=1/1",
-        }
+    fn caps(self) -> String {
+        let (w, h) = match self {
+            Self::Original => return "width=(int)[2,32766,2],height=(int)[2,32766,2]".into(),
+            Self::FullHd => (1920, 1080),
+            Self::Hd => (1280, 720),
+            Self::Custom(w, h) => (w, h),
+        };
+        format!("width={w},height={h},pixel-aspect-ratio=1/1")
     }
 }
 
 #[derive(Args, Clone, Copy, Default)]
 pub struct VideoEncoding {
-    /// Độ phân giải video đầu ra.
-    #[arg(long, value_enum, default_value_t)]
+    /// Độ phân giải đầu ra: original, 1080p, 720p hoặc RỘNGxCAO.
+    #[arg(long, default_value = "original")]
     pub resolution: Resolution,
     /// Chuẩn nén video truyền qua RTSP.
     #[arg(long, value_enum, default_value_t)]
