@@ -1,6 +1,11 @@
 name: Test and release
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Phiên bản phát hành (ví dụ 0.3.1). Để trống để chỉ chạy CI.'
+        type: string
+        required: false
   pull_request:
   push:
     branches: [main]
@@ -13,10 +18,31 @@ jobs:
   test:
     runs-on: ubuntu-22.04
     timeout-minutes: 50
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      tree: ${{ steps.version.outputs.tree }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Prepare release version
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -n "$VERSION" ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Chọn nhánh main để phát hành."; exit 1; }
+            tag=$(python3 .github/scripts/set-version.py "$VERSION")
+            if git show-ref --verify --quiet "refs/tags/$tag"; then
+              echo "Tag $tag đã tồn tại."; exit 1
+            fi
+            git add Cargo.toml Cargo.lock
+            echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          fi
       - name: Install build and test dependencies
         run: |
           sudo apt-get update
@@ -45,12 +71,14 @@ jobs:
           (cd dist && sha256sum -c *.sha256)
           /usr/bin/python3 scripts/gui-acceptance.py dist/*.AppImage
       - name: Check release tag matches package version
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        if: steps.version.outputs.tag != ''
         run: |
           version=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[0].version')
-          test "$GITHUB_REF_NAME" = "v$version"
+          test "$RELEASE_TAG" = "v$version"
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        if: steps.version.outputs.tag != ''
         with:
           name: release-files
           path: dist/
@@ -58,19 +86,48 @@ jobs:
 
   release:
     needs: test
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    concurrency: release-${{ needs.test.outputs.tag }}
+    env:
+      RELEASE_TAG: ${{ needs.test.outputs.tag }}
+    if: needs.test.outputs.tag != ''
     runs-on: ubuntu-22.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: release-files
           path: dist
       - name: Publish verified AppImage
         env:
+          TESTED_TREE: ${{ needs.test.outputs.tree }}
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd dist && sha256sum -c *.sha256)
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Screen RTSP ${GITHUB_REF_NAME}" --generate-notes dist/*.AppImage dist/*.sha256
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            python3 .github/scripts/set-version.py "$RELEASE_TAG"
+            git add Cargo.toml Cargo.lock
+            test "$(git write-tree)" = "$TESTED_TREE"
+            if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+              # Retry after the atomic push succeeded but release publication failed.
+              test "$(git rev-parse "$RELEASE_TAG^{tree}")" = "$TESTED_TREE"
+              test "$(git rev-parse "$RELEASE_TAG^")" = "$GITHUB_SHA"
+            else
+              git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --allow-empty -m "Release $RELEASE_TAG"
+              git tag "$RELEASE_TAG"
+              git push --atomic origin HEAD:refs/heads/main "refs/tags/$RELEASE_TAG"
+            fi
+          fi
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          else
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "Screen RTSP $RELEASE_TAG" --generate-notes
+          fi
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*.AppImage dist/*.sha256
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false

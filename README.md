@@ -4,7 +4,7 @@ Phát trực tiếp một màn hình Ubuntu Desktop qua RTSP. Mặc định vide
 
 ## Chạy AppImage trên máy Ubuntu khác
 
-Tải AppImage và tệp SHA-256 từ [GitHub Releases](https://github.com/datzx1102/screen-rtsp/releases/latest). Nếu build trên máy của bạn, chép `screen-rtsp-0.3.0-x86_64.AppImage` và tệp `.sha256` từ `dist/` sang cùng một thư mục trên Ubuntu Desktop x86_64. Trong thư mục đó, kiểm tra tệp và cấp quyền chạy một lần.
+Tải AppImage và tệp SHA-256 từ [GitHub Releases](https://github.com/datzx1102/screen-rtsp/releases/latest). Nếu build trên máy của bạn, chép `screen-rtsp-0.3.0-x86_64.AppImage` và tệp `.sha256` từ `dist/` sang cùng một thư mục trên Ubuntu Desktop x86_64. Các lệnh dưới đây dùng phiên bản 0.3.0 làm ví dụ. Thay bằng tên tệp bạn vừa tải.
 
 ```sh
 sha256sum -c screen-rtsp-0.3.0-x86_64.AppImage.sha256
@@ -127,4 +127,8 @@ Khi nghiệm thu trên desktop thật, mở luồng trong client, di chuyển m�
 
 ### Phát hành trên GitHub
 
-GitHub Actions kiểm tra pull request và các lần push vào `main` trên Ubuntu 22.04. Để tạo bản phát hành mới, cập nhật phiên bản trong Cargo.toml và Cargo.lock, commit, tạo tag dạng `vX.Y.Z` khớp với phiên bản đó rồi push tag. Sau khi kiểm thử CLI, RTSP và GUI thành công, workflow đưa AppImage cùng SHA-256 lên GitHub Releases. Bài kiểm thử trên runner dùng CPU.
+Mở [Test and release](https://github.com/datzx1102/screen-rtsp/actions/workflows/ci-release.yml), bấm **Run workflow**, chọn nhánh **main** và nhập phiên bản mới dạng `X.Y.Z`. Để trống ô phiên bản nếu chỉ muốn chạy CI.
+
+Runner Ubuntu 22.04 build và kiểm thử bằng phiên bản đã nhập. Khi CLI, RTSP và GUI đều đạt, workflow cập nhật phiên bản Cargo trên `main`, tạo tag `vX.Y.Z` tại cùng commit rồi đăng AppImage và SHA-256 lên [Releases](https://github.com/datzx1102/screen-rtsp/releases). Nếu `main` có commit mới trong lúc CI chạy, hãy chạy lại từ đầu trên `main` mới. Nếu bước tải tệp lên Releases bị gián đoạn sau khi tạo tag, dùng **Re-run failed jobs** của lượt đó.
+
+Pull request và push lên `main` vẫn tự chạy CI. Bạn cũng có thể cập nhật phiên bản Cargo rồi push tag khớp phiên bản để phát hành.
