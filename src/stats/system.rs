@@ -4,13 +4,39 @@ use std::{
     time::Duration,
 };
 
-pub fn cpu_seconds() -> f64 {
+fn cpu_seconds() -> Option<f64> {
     let mut ts = libc::timespec {
         tv_sec: 0,
         tv_nsec: 0,
     };
-    unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &mut ts) };
-    ts.tv_sec as f64 + ts.tv_nsec as f64 / 1e9
+    let status = unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &mut ts) };
+    (status == 0).then(|| ts.tv_sec as f64 + ts.tv_nsec as f64 / 1e9)
+}
+
+pub struct ProcessCpu {
+    previous: Option<f64>,
+}
+
+impl ProcessCpu {
+    pub fn new() -> Self {
+        Self {
+            previous: cpu_seconds(),
+        }
+    }
+
+    pub fn sample(&mut self, elapsed: Duration) -> Option<f64> {
+        let now = cpu_seconds();
+        let previous = std::mem::replace(&mut self.previous, now);
+        let online = unsafe { libc::sysconf(libc::_SC_NPROCESSORS_ONLN) };
+        cpu_share(now? - previous?, elapsed, online)
+    }
+}
+
+fn cpu_share(used: f64, elapsed: Duration, online: libc::c_long) -> Option<f64> {
+    if online < 1 || elapsed.is_zero() || used < 0.0 {
+        return None;
+    }
+    Some((100.0 * used / (elapsed.as_secs_f64() * online as f64)).clamp(0.0, 100.0))
 }
 
 pub fn gpu_load() -> Arc<Mutex<String>> {
@@ -58,4 +84,18 @@ pub fn gpu_load() -> Arc<Mutex<String>> {
         }
     });
     value
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cpu_share_uses_whole_machine_capacity() {
+        let interval = Duration::from_secs(2);
+        assert_eq!(cpu_share(4.0, interval, 8), Some(25.0));
+        assert_eq!(cpu_share(16.001, interval, 8), Some(100.0));
+        assert_eq!(cpu_share(0.0, interval, 8), Some(0.0));
+        assert_eq!(cpu_share(1.0, interval, -1), None);
+    }
 }

@@ -16,4 +16,4 @@ Trên Ubuntu 22.04, bước đóng gói gọi `scripts/build-nvcodec.sh` để b
 
 `src/stats.rs` gắn probe ở đầu ra encoder và đếm khoảng trống trong số thứ tự khung ở đầu ra hàng đợi leaky khi bật `--stats`. Timer lấy trạng thái RTSP của các client. GUI nhận các dòng `RTSP stats` từ tiến trình con. Các preset độ phân giải được áp dụng ở caps sau videoscale.
 
-Tab Giám sát nhận thêm các dòng `RTSP monitor` và `RTSP clients`. `src/stats/clients.rs` đọc bộ đếm TCP Linux, các bộ đếm multiudpsink và đối chiếu báo cáo RTCP theo endpoint cùng SSRC. `src/stats/system.rs` đo thời gian CPU của tiến trình và lấy thông tin NVENC ngoài main loop.
+Tab Giám sát nhận thêm các dòng `RTSP monitor` và `RTSP clients`. `src/stats/clients.rs` đọc bộ đếm TCP Linux, các bộ đếm multiudpsink và đối chiếu báo cáo RTCP theo endpoint cùng SSRC. `src/stats/system.rs` quy đổi thời gian CPU của tiến trình sang phần trăm công suất toàn máy theo số CPU logic online và lấy thông tin NVENC ngoài main loop.

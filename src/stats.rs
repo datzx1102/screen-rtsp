@@ -102,19 +102,21 @@ impl Counters {
     pub fn report(self: Arc<Self>, server: RTSPServer) -> glib::SourceId {
         let started = Instant::now();
         let mut last = started;
-        let mut cpu = system::cpu_seconds();
+        let mut cpu = system::ProcessCpu::new();
         let gpu = system::gpu_load();
         let mut peers = clients::Clients::new(&server);
         glib::timeout_add_local(Duration::from_secs(1), move || {
             let now = Instant::now();
-            let seconds = (now - last).as_secs_f64();
+            let elapsed = now - last;
+            let seconds = elapsed.as_secs_f64();
             last = now;
             let frames = self.frames.swap(0, Relaxed);
             let bytes = self.bytes.swap(0, Relaxed);
             let (clients, sent, rows) = peers.sample();
-            let total_cpu = system::cpu_seconds();
-            let load = (total_cpu - cpu) * 100.0 / seconds;
-            cpu = total_cpu;
+            let load = cpu
+                .sample(elapsed)
+                .map(|percent| format!("{percent:.1}%"))
+                .unwrap_or_else(|| "—".into());
             let dims = self
                 .encoder
                 .lock()
@@ -149,7 +151,7 @@ impl Counters {
             } else {
                 "—".into()
             };
-            println!("RTSP monitor Đầu ra: {dims}\tPhiên phát: {} s\tTổng gửi: {:.1} kbit/s\tCPU tiến trình: {load:.1}%\tNVENC: {}\tĐộ trễ encode: {delay}\tHàng đợi: {queue}",started.elapsed().as_secs(),sent as f64 * 0.008/seconds, gpu.lock().unwrap());
+            println!("RTSP monitor Đầu ra: {dims}\tPhiên phát: {} s\tTổng gửi: {:.1} kbit/s\tCPU tiến trình: {load}\tNVENC: {}\tĐộ trễ encode: {delay}\tHàng đợi: {queue}",started.elapsed().as_secs(),sent as f64 * 0.008/seconds, gpu.lock().unwrap());
             println!(
                 "RTSP clients {}",
                 if rows.is_empty() {

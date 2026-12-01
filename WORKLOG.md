@@ -1,5 +1,9 @@
 # Nhật ký nghiệm thu
 
+## 01/12/2026 · CPU tiến trình trên thang toàn máy 0.3.4
+
+Kiểm thử quy đổi CPU trên máy 8 CPU logic, bao gồm trường hợp dùng nhiều lõi, bão hòa và không lấy được số CPU online. Sáu kiểm thử Rust, fmt và Clippy đạt. Trên X11 ảo, CLI in đủ chỉ số luồng, hệ thống và hai client TCP/UDP với báo cáo RTCP; CPU tiến trình trong lần chạy này từ 2,8% đến 3,4%. Đã xác minh SHA-256 và nghiệm thu hai tab của AppImage local.
+
 ## 01/12/2026 · Hai tab, độ phân giải tùy chỉnh và giám sát 0.3.3
 
 Đã chạy Rust fmt, Clippy, năm kiểm thử Rust và bộ kiểm tra CLI TCP/UDP cho H.264/H.265 trên CPU/NVIDIA. GUI từ AppImage chuyển được giữa hai tab. Đã giải mã đúng 880×312 và ba preset, từ chối chiều lẻ 881×312, rồi phát lại được trong cùng cửa sổ. Hai client GStreamer trên loopback, một UDP và một TCP, nhận số đo mất gói và jitter riêng sau khi gửi RTCP. GUI cập nhật số client, FPS, bitrate, tổng gửi, kích thước thực, CPU, NVENC, hàng đợi và độ trễ encoder. Trên Wayland ảo, PipeWire phát 408×306 và FFmpeg nhận đúng màu sau khi ngắt, đổi nội dung rồi kết nối lại. Bản local chạy bằng chế độ giải nén AppImage.

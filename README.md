@@ -21,7 +21,7 @@ Những lần sau có thể nhấp đúp AppImage. Nếu môi trường chặn F
 
 Trong tab **Cài đặt**, chọn **Gốc**, **1080p**, **720p** hoặc **Tùy chỉnh**. Với tùy chỉnh, nhập rộng × cao, ví dụ `2560x1080` hoặc `1080x1920`. Mỗi chiều phải chẵn, từ 2 đến 32766 pixel; kích thước sử dụng được còn phụ thuộc encoder. Hình giữ đúng tỷ lệ, có viền nếu tỷ lệ nguồn khác tỷ lệ đầu ra. CLI hỗ trợ cùng cú pháp, ví dụ `serve --resolution 2560x1080`.
 
-Tab **Giám sát** cập nhật mỗi giây. Có thể đọc các thông tin này bằng CLI với `serve --stats`.
+Tab **Giám sát** cập nhật mỗi giây. CLI in cùng dữ liệu với `serve --stats` (hoặc `--stat`). Ví dụ trên X11: `screen-rtsp serve --monitor DP-6 --stats`. Mỗi giây, `RTSP stats` hiển thị thống kê luồng, `RTSP monitor` hiển thị số liệu hệ thống và encoder, `RTSP clients` hiển thị chi tiết từng client và phản hồi RTCP.
 
 | Chỉ số | Cách đọc |
 | --- | --- |
@@ -29,7 +29,7 @@ Tab **Giám sát** cập nhật mỗi giây. Có thể đọc các thông tin n�
 | Đầu ra và phiên phát | Kích thước video encoder đã thương lượng và số giây từ khi server bắt đầu. |
 | Tổng gửi | Tốc độ gửi tổng cộng qua các socket TCP của server và các đích UDP, gồm dữ liệu RTP/RTCP và điều khiển RTSP. |
 | Hàng đợi và độ trễ encode | Số khung đang chờ trên sức chứa, và thời gian trung bình từ đầu vào đến đầu ra encoder của các khung khớp timestamp trong kỳ đo. |
-| CPU và NVENC | CPU của tiến trình phát, 100% tương ứng một lõi. NVENC là mức sử dụng bộ mã hóa trên từng GPU của máy, lấy từ `nvidia-smi` khoảng hai giây một lần. Dấu — nghĩa là chưa có số đo. |
+| CPU và NVENC | CPU của tiến trình phát, 100% tương ứng toàn bộ CPU logic đang online của máy. Dùng trọn một lõi trên máy 8 CPU logic tương ứng 12,5%. NVENC là mức sử dụng bộ mã hóa trên từng GPU của máy, lấy từ `nvidia-smi` khoảng hai giây một lần. Dấu — nghĩa là chưa có số đo. |
 | Client RTSP | IP, giao thức TCP/UDP, trạng thái, thời gian kết nối và cổng tương ứng. Mất gói (%) và jitter (ms) lấy từ báo cáo RTCP gần nhất của chính client. Khi client chưa gửi báo cáo phù hợp, giao diện hiển thị **chưa có RTCP**. |
 
 

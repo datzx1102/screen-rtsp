@@ -43,6 +43,11 @@ impl Monitor {
                 .label("—")
                 .wrap(true)
                 .build();
+            if *name == "CPU tiến trình" {
+                cell.set_tooltip_text(Some(
+                    "Tỷ lệ CPU của tiến trình phát trên tổng công suất CPU của máy (0–100%).",
+                ));
+            }
             cell.append(&caption);
             cell.append(&value);
             grid.attach(&cell, (index % 2) as i32, (index / 2) as i32, 1, 1);

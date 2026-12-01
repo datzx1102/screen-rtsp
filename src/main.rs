@@ -46,8 +46,8 @@ enum Action {
         /// Bitrate video mục tiêu, tính bằng kbit/s.
         #[arg(long = "bitrate", default_value_t = DEFAULT_BITRATE, value_parser = clap::value_parser!(u32).range(1..=2048000))]
         bitrate_kbps: u32,
-        /// In thống kê mã hóa mỗi giây.
-        #[arg(long)]
+        /// In thống kê luồng, hệ thống và từng client RTSP mỗi giây (như tab Giám sát).
+        #[arg(long, visible_alias = "stat")]
         stats: bool,
         #[command(flatten)]
         encoding: VideoEncoding,
