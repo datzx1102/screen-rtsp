@@ -19,7 +19,7 @@ jobs:
       - name: Install build and test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libx11-dev libgstrtspserver-1.0-dev \
+          sudo apt-get install -y libunwind-dev libgtk-4-dev libx11-dev libgstrtspserver-1.0-dev \
             gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
             gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-x \
             gstreamer1.0-pipewire x11-xserver-utils xvfb xauth ffmpeg dbus-daemon \
