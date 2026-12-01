@@ -29,3 +29,5 @@ Trên X11, lấy tên màn hình bằng `list` rồi thay `DP-6` trong ví dụ 
 ```
 
 Trên Wayland hoặc khi X11 chỉ có một màn hình, chạy `./screen-rtsp-*.AppImage serve`. Nhấn **Ctrl+C** để dừng. Xem các tùy chọn bằng `./screen-rtsp-*.AppImage serve --help`.
+
+Xem cách chọn codec, cấu hình NVENC và đọc số liệu giám sát trong [Wiki của Screen RTSP](https://github.com/datzx1102/screen-rtsp/wiki).
