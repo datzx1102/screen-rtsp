@@ -14,7 +14,7 @@ APP_ID = "io.github.screenrtsp.ScreenRTSP"
 # Include elements that gst-rtsp-server constructs internally for RTP and RTCP.
 ELEMENTS = (
     "queue", "videorate", "videoconvert", "videoscale", "x264enc", "x265enc",
-    "rtph264pay", "rtph265pay", "videotestsrc",
+    "h264parse", "h265parse", "rtph264pay", "rtph265pay", "videotestsrc",
     "ximagesrc", "pipewiresrc", "rtpbin", "rtpsession", "multiudpsink", "udpsrc",
     "appsink", "appsrc",
 )
@@ -94,8 +94,8 @@ def native_licenses(files, destination):
         if package:
             copyright_file = Path("/usr/share/doc") / package / "copyright"
         elif "usr" in path.parts and (path.name.startswith("libgstrtspserver-1.0.so")
-                                      or path.name == "libgstx265.so"):
-            package = ("gstreamer1.0-plugins-bad" if path.name == "libgstx265.so"
+                                      or path.name in {"libgstx265.so", "libgstvideoparsersbad.so"}):
+            package = ("gstreamer1.0-plugins-bad" if path.name in {"libgstx265.so", "libgstvideoparsersbad.so"}
                        else "libgstrtspserver-1.0-0")
             usr = next(parent for parent in path.parents if parent.name == "usr")
             copyright_file = usr / "share/doc" / package / "copyright"

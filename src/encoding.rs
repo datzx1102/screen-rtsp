@@ -95,7 +95,7 @@ impl VideoEncoding {
         Ok(())
     }
 
-    pub fn rtp_launch(self, fps: u32, bitrate: u32) -> Result<String, String> {
+    pub fn encoder_launch(self, fps: u32, bitrate: u32) -> Result<String, String> {
         let codec = self.codec.as_str();
         let (format, encoder) = match self.encoder {
             Encoder::Cpu => {
@@ -106,6 +106,11 @@ impl VideoEncoding {
                 let encoder = format!(
                     "{factory} tune=zerolatency speed-preset=ultrafast bitrate={bitrate} key-int-max={fps}"
                 );
+                let encoder = if self.codec == VideoCodec::H265 {
+                    format!("{encoder} option-string=open-gop=0")
+                } else {
+                    encoder
+                };
                 ("I420", encoder)
             }
             Encoder::Nvidia => {
@@ -126,16 +131,10 @@ impl VideoEncoding {
                 ("NV12", encoder)
             }
         };
-        // GStreamer 1.20 inserts SPS/PPS before every IDR slice at -1.
-        // Limit reinsertion to once per second so a multi-slice frame stays intact.
-        let config_interval = match self.codec {
-            VideoCodec::H264 => 1,
-            VideoCodec::H265 => -1,
-        };
         let dimensions = self.resolution.caps();
         Ok(format!(
-            "video/x-raw,format={format},{dimensions} \
-             ! {encoder} name=encoder ! rtp{codec}pay name=pay0 pt=96 config-interval={config_interval}"
+            "video/x-raw,format={format},{dimensions} ! {encoder} name=encoder \
+             ! {codec}parse config-interval=-1 ! video/x-{codec},stream-format=byte-stream,alignment=au"
         ))
     }
 }
@@ -166,5 +165,45 @@ fn probe_nvenc(encoder: &str, fps: u32) -> Result<(), String> {
         }
         _ if !started => Err("Không khởi động được bộ mã hóa".into()),
         _ => Err("Hết thời gian chờ bộ mã hóa".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolution_supports_presets_portrait_ultrawide_and_even_boundaries() {
+        for (input, expected) in [
+            ("original", Resolution::Original),
+            ("1080p", Resolution::FullHd),
+            ("720p", Resolution::Hd),
+            (" 1080 × 1920 ", Resolution::Custom(1080, 1920)),
+            ("3440X1440", Resolution::Custom(3440, 1440)),
+            ("2x32766", Resolution::Custom(2, 32766)),
+        ] {
+            assert_eq!(input.parse::<Resolution>(), Ok(expected));
+        }
+        for input in ["0x2", "7x8", "8x5", "32768x2", "2x", "4x4x4", "-2x4"] {
+            assert!(input.parse::<Resolution>().is_err(), "{input}");
+        }
+    }
+
+    #[test]
+    fn upper_bitrate_limit_is_specific_to_x265() {
+        for codec in [VideoCodec::H264, VideoCodec::H265] {
+            for encoder in [Encoder::Cpu, Encoder::Nvidia] {
+                let encoding = VideoEncoding {
+                    codec,
+                    encoder,
+                    ..Default::default()
+                };
+                assert!(encoding.validate_bitrate(102_400).is_ok());
+                assert_eq!(
+                    encoding.validate_bitrate(102_401).is_err(),
+                    codec == VideoCodec::H265 && encoder == Encoder::Cpu
+                );
+            }
+        }
     }
 }

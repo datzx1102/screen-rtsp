@@ -124,3 +124,19 @@ fn geometry(token: &str) -> Option<(u32, u32, u32, u32)> {
     }
     Some((width, height, x, y))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn logical_monitors_keep_their_name_and_inclusive_capture_region() {
+        let monitor = parse_monitor(" 1: +*Wide Panel 3440/798x1440/335+1920+24 DP-6").unwrap();
+        assert_eq!(monitor.description(), "Wide Panel\t3440x1440+1920+24");
+        assert!(monitor
+            .source_launch()
+            .contains("startx=1920 starty=24 endx=5359 endy=1463"));
+        assert!(parse_monitor(" 1: TEST 0/1x100/1+0+0").is_none());
+        assert!(parse_monitor(" 1: TEST 16/1x16/1+4294967294+0").is_none());
+    }
+}

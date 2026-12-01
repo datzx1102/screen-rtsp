@@ -1,5 +1,22 @@
 # Nhật ký nghiệm thu
 
+## 01/12/2026 · Nghiệm thu toàn bộ 0.3.6
+
+- Bài hồi quy 1080p mới thất bại trên AppImage 0.3.5 khi H.265/CPU nhận khung phụ thuộc ngay sau khi client UDP vào giữa phiên. Bản 0.3.6 dùng một encoder, một bộ đóng gói RTP cho từng client và bắt đầu từ khung truy cập ngẫu nhiên có header.
+- Chạy lại nguồn đổi màu mỗi 300 ms trên X11 ảo 1920×1080 ở 30 FPS. Với từng tổ hợp H.264/H.265 trên CPU/RTX A4000, client TCP đầu tiên nhận đúng màu 420/420 khung, client UDP vào muộn 95/95, client TCP kết nối lại 95/95. Cả 12 lượt không có lỗi giải mã. Driver xác nhận cả phiên H.264 và H.265 của tiến trình server. Ẩn GPU khiến yêu cầu NVENC báo lỗi trước khi công bố URL.
+- 7 unit test Rust, 4 test CLI và 6 unit test Python đạt. Chạy rustfmt, Clippy, ShellCheck, Flake8 và kiểm tra tệp desktop đạt. Bài version phát hành phát hiện Cargo.toml từng bị sửa khi Cargo.lock sai. Script hiện xác minh cả hai tệp trước khi cập nhật.
+- X11 kiểm tra chọn màn hình, cổng bận, đổi màu, concurrent TCP/UDP, reconnect, nhịp RTP, thống kê khi có hai client và SIGTERM. GUI AppImage trên Ubuntu 22.04 x86_64 đạt trên CPU/NVENC. GUI của cùng gói trên rootfs Ubuntu 24.04.5 đạt bằng CPU, có kiểm tra hai tab, kích thước tùy chỉnh và RTCP của hai client. GUI tự động dùng Xvfb, AppImage chạy ở chế độ giải nén.
+- Portal D-Bus kiểm tra hủy và thu hồi quyền. Qua Sway/PipeWire thật với màn hình ảo, AppImage phát 408×306, giải mã RGB (0,254,0) rồi (0,0,252) sau khi đổi màu và kết nối lại. Lượt này chưa nghiệm thu trực quan trên GNOME Wayland vật lý.
+- Với FFmpeg 4.4.2, libavformat trả PTS đầu là AV_NOPTS_VALUE trước bước dò luồng, rồi suy ra 0,200 s trước 0,033 s sau bước dò mặc định. Kiểm tra RTP độc lập đối chiếu PLAY, thứ tự gói và timestamp thật. Cách ghi trong README dùng `-analyzeduration 1 -probesize 32`; tệp MKV 2 giây có đúng 60 timestamp tăng dần ở cả hai codec trên TCP/UDP.
+
+## 01/12/2026 · Rà soát luồng nhiều người xem trên AppImage local 0.3.5
+
+Đã phát từ Xvfb 1920×1080 ở 30 FPS, đổi màu nền mỗi 300 ms và dùng cổng loopback riêng. Với mỗi tổ hợp H.264/H.265 và CPU/NVENC (RTX A4000), client TCP đầu tiên giải mã 420 khung. Trong lúc đó, client thứ hai vào bằng UDP lấy 95 khung, ngắt rồi kết nối lại bằng TCP lấy thêm 95 khung. Để tách việc kiểm tra hình ra khỏi việc kiểm tra timestamp, phép đếm đặt lại PTS sau bộ giải mã và giữ nguyên mỗi khung đầu ra bằng `-vsync 0`.
+
+- **H.265 khi vào giữa phiên.** FFmpeg 4.4.2 báo `Could not find ref with POC` trên cả hai encoder. Đối chiếu bốn góc của ảnh RGB thu nhỏ với ba màu nguồn cho thấy 6/95 khung sai ở đầu lượt kết nối lại bằng TCP trên CPU. Với NVENC, 13/95 khung sai khi vào bằng UDP và 7/95 khung sai khi vào lại bằng TCP. Cả hai client H.265 theo dõi từ đầu đều có 420/420 khung đúng màu. Hạng mục mở là bảo đảm người xem mới nhận được khung truy cập ngẫu nhiên giải mã độc lập trước các khung phụ thuộc.
+- **Timestamp H.264 đầu phiên.** Phép kiểm tra pixel H.264 đạt đủ 420 + 95 + 95 khung trên mỗi encoder. Khi giữ PTS gốc, FFprobe 4.4.2 đọc hai mốc đầu khoảng 0,200 s rồi 0,033 s. FFmpeg với `-xerror -vsync 0 -f framemd5` dừng sau một khung vì DTS lùi trên CPU và NVENC. Mẫu RTP/TCP kiểm tra trực tiếp có timestamp khung tăng 2999–3001 tick trên đồng hồ 90 kHz và số thứ tự gói liên tục. Một server GStreamer tối giản cũng cho kết quả FFprobe tương tự với gói FFmpeg của Ubuntu 22.04. Nguyên nhân của chênh lệch ở phía đọc timestamp vẫn cần xác minh.
+- **Bài nghiệm thu có thể báo đạt sớm.** `check_h264_keyframes` chỉ kiểm tra mã thoát. FFmpeg trả mã 0 khi nguồn chỉ có ba khung dù lệnh yêu cầu 95 khung. Bài 1080p hiện chỉ chạy H.264/CPU và nối TCP, UDP lần lượt. Ở bài hai client, FFprobe chỉ xác minh metadata của client UDP. Cần đếm khung đã giải mã và đối chiếu pixel của chính client vào muộn ngay từ khung đầu.
+
 ## 01/12/2026 · Khôi phục H.264 trên DP-6 trong 0.3.5
 
 Đã tái hiện lỗi khung hỏng trên TCP và UDP ở v0.3.3 khi phát H.264/CPU từ DP-6 ở 1920×1080. Bài hồi quy 1080p với FFmpeg -xerror thất bại trên AppImage cũ. Đổi khoảng chèn SPS/PPS của rtph264pay sang một giây để tránh chèn giữa các slice của cùng khung IDR. Sau khi chuyển cổng 8554 sang AppImage local 0.3.5, FFmpeg giải mã sạch 120 khung cho mỗi transport trên DP-6 thật, GStreamer nhận 1920×1080 ở 30 FPS.

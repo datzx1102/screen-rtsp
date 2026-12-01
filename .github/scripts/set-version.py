@@ -7,6 +7,7 @@ match = re.fullmatch(r"v?((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*
 if not match:
     sys.exit("Nhập phiên bản dạng X.Y.Z, ví dụ 0.3.1.")
 version = match[1]
+updates = {}
 for file, section in (("Cargo.toml", "[package]"), ("Cargo.lock", "[[package]]")):
     path = Path(file)
     contents = path.read_text()
@@ -14,5 +15,7 @@ for file, section in (("Cargo.toml", "[package]"), ("Cargo.lock", "[[package]]")
     pattern = re.escape(prefix) + r'[^"]+(?=")'
     if len(re.findall(pattern, contents)) != 1:
         sys.exit(f"Không xác định được phiên bản screen-rtsp trong {file}")
-    path.write_text(re.sub(pattern, prefix + version, contents))
+    updates[path] = re.sub(pattern, prefix + version, contents)
+for path, contents in updates.items():
+    path.write_text(contents)
 print(f"v{version}")

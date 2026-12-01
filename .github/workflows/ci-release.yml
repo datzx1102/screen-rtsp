@@ -51,14 +51,14 @@ jobs:
             gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-x \
             gstreamer1.0-pipewire x11-xserver-utils xvfb xauth ffmpeg dbus-daemon \
             at-spi2-core python3-dbus python3-gi gir1.2-atspi-2.0 gir1.2-gtk-3.0 \
-            meson ninja-build patch libffmpeg-nvenc-dev squashfs-tools
+            meson ninja-build patch libffmpeg-nvenc-dev squashfs-tools shellcheck python3-flake8 desktop-file-utils
           rustup update stable
           rustup default stable
           rustup component add clippy rustfmt
       - name: Check Rust and test CLI
         run: |
-          cargo fmt --check
-          cargo clippy --locked --all-targets -- -D warnings
+          ./scripts/lint.sh
+          python3 -m unittest discover -s scripts
           cargo test --locked
           cargo build --locked
           python3 scripts/acceptance.py
@@ -69,6 +69,7 @@ jobs:
         run: |
           ./scripts/release-appimage.sh
           (cd dist && sha256sum -c *.sha256)
+          python3 scripts/acceptance.py dist/*.AppImage
           /usr/bin/python3 scripts/gui-acceptance.py dist/*.AppImage
       - name: Check release tag matches package version
         env:

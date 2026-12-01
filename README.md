@@ -4,15 +4,15 @@ Phát trực tiếp một màn hình Ubuntu Desktop qua RTSP. Mặc định vide
 
 ## Chạy AppImage trên máy Ubuntu khác
 
-Tải AppImage và tệp SHA-256 từ [GitHub Releases](https://github.com/datzx1102/screen-rtsp/releases/latest). Nếu build trên máy của bạn, chép `screen-rtsp-0.3.0-x86_64.AppImage` và tệp `.sha256` từ `dist/` sang cùng một thư mục trên Ubuntu Desktop x86_64. Các lệnh dưới đây dùng phiên bản 0.3.0 làm ví dụ. Thay bằng tên tệp bạn vừa tải.
+Tải AppImage và tệp SHA-256 từ [GitHub Releases](https://github.com/datzx1102/screen-rtsp/releases/latest). Nếu build trên máy của bạn, chép `screen-rtsp-0.3.6-x86_64.AppImage` và tệp `.sha256` từ `dist/` sang cùng một thư mục trên Ubuntu Desktop x86_64. Các lệnh dưới đây dùng phiên bản 0.3.6 làm ví dụ. Thay bằng tên tệp bạn vừa tải.
 
 ```sh
-sha256sum -c screen-rtsp-0.3.0-x86_64.AppImage.sha256
-chmod +x screen-rtsp-0.3.0-x86_64.AppImage
-./screen-rtsp-0.3.0-x86_64.AppImage
+sha256sum -c screen-rtsp-0.3.6-x86_64.AppImage.sha256
+chmod +x screen-rtsp-0.3.6-x86_64.AppImage
+./screen-rtsp-0.3.6-x86_64.AppImage
 ```
 
-Những lần sau có thể nhấp đúp AppImage. Nếu môi trường chặn FUSE, chạy `./screen-rtsp-0.3.0-x86_64.AppImage --appimage-extract-and-run`.
+Những lần sau có thể nhấp đúp AppImage. Nếu môi trường chặn FUSE, chạy `./screen-rtsp-0.3.6-x86_64.AppImage --appimage-extract-and-run`.
 
 1. Trên **X11**, chọn tên và độ phân giải trong ô **Màn hình**. Trên **Wayland**, hộp thoại của desktop xuất hiện khi bấm **Bắt đầu phát**.
 2. Giữ IP `127.0.0.1` để xem trên chính máy phát. Để máy khác trong LAN xem được, nhập **IP LAN của máy phát**, ví dụ `192.168.1.20`. Có thể chỉnh cổng, FPS, bitrate, **Chuẩn video** và **Bộ mã hóa** trước khi phát.
@@ -82,6 +82,15 @@ Mặc định server chỉ nghe trên loopback, ở 30 fps và 4.000 kbit/s. Đ�
 
 Trên máy xem, mở `rtsp://192.168.1.20:8554/screen`. Chọn RTSP-over-TCP để truyền cả tín hiệu điều khiển và video qua cùng cổng. Người có kết nối mạng tới cổng đang mở có thể xem hình. Phiên bản này phát video, dùng RTSP không mã hóa và không yêu cầu mật khẩu.
 
+### Ghi luồng bằng FFmpeg trên Ubuntu 22.04
+
+FFmpeg 4.4.2 có thể gán timestamp đầu lớn hơn timestamp kế tiếp khi dò luồng RTSP. Khi ghi MKV, giới hạn bước dò rồi sao chép video nén. Lệnh này dùng được cho cả H.264 và H.265.
+
+```sh
+ffmpeg -rtsp_transport tcp -analyzeduration 1 -probesize 32 \
+  -i rtsp://127.0.0.1:8554/screen -c:v copy screen.mkv
+```
+
 ## Build trên Ubuntu
 
 Dùng Rust stable qua rustup với Cargo và compiler từ 1.88. Cài các thư viện hệ thống từ kho Ubuntu
@@ -117,8 +126,9 @@ Script build Rust ở chế độ release với `Cargo.lock`. Trên Ubuntu 22.04
 ## Kiểm thử và nghiệm thu
 
 ```sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
+sudo apt install shellcheck python3-flake8 desktop-file-utils
+./scripts/lint.sh
+python3 -m unittest discover -s scripts
 cargo test --locked
 cargo build --locked
 sudo apt install xvfb xauth x11-xserver-utils ffmpeg dbus-daemon python3-dbus python3-gi
@@ -130,12 +140,12 @@ python3 scripts/acceptance.py
 
 ```sh
 sudo apt install at-spi2-core python3-gi gir1.2-atspi-2.0 gir1.2-gtk-3.0
-/usr/bin/python3 scripts/gui-acceptance.py dist/screen-rtsp-0.3.0-x86_64.AppImage
+/usr/bin/python3 scripts/gui-acceptance.py dist/screen-rtsp-0.3.6-x86_64.AppImage
 ```
 
 Để kiểm tra thêm cả H.264/NVENC và H.265/NVENC, thêm `--nvidia` vào lệnh `acceptance.py` hoặc `gui-acceptance.py` trên máy có GPU hỗ trợ. Mặc định hai bài kiểm tra chạy H.264 và H.265 trên CPU.
 
-Bài X11 chạy Xvfb riêng, dựng hai màn hình cạnh nhau rồi kiểm tra pixel, kích thước, codec, đổi nội dung khi đang xem, hai client và kết nối lại. Bài portal chạy D-Bus riêng để kiểm tra yêu cầu chọn đúng một màn hình, hủy hộp thoại và thu hồi quyền. Có thể truyền đường dẫn binary release vào cả hai script.
+Danh sách ca kiểm thử, tiêu chí đạt và môi trường chạy nằm trong [ma trận nghiệm thu](docs/test-cases.md). Bài X11 chạy Xvfb riêng, dựng hai màn hình cạnh nhau rồi kiểm tra pixel, kích thước, codec, đổi nội dung khi đang xem, hai client và kết nối lại. Bài portal chạy D-Bus riêng để kiểm tra yêu cầu chọn đúng một màn hình, hủy hộp thoại và thu hồi quyền. Có thể truyền đường dẫn binary release vào cả hai script.
 
 Khi nghiệm thu trên desktop thật, mở luồng trong client, di chuyển một cửa sổ trên màn hình đã chọn rồi đối chiếu với bản xem trước. Kết quả đã chạy trên máy phát nằm trong [nhật ký nghiệm thu](WORKLOG.md).
 

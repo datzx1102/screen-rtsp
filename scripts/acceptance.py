@@ -4,6 +4,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import select
 import signal
@@ -11,8 +12,11 @@ import socket
 import subprocess as sp
 import sys
 import tempfile
+import threading
 import time
 from contextlib import contextmanager
+
+from rtp_timing import check_rtp_clock
 
 
 def run(*args, check=True):
@@ -116,20 +120,90 @@ def check_stream(binary, directory, codec, encoder):
           "hai client TCP/UDP, kết nối lại, cổng bận và SIGTERM.", flush=True)
 
 
-def check_h264_keyframes(binary):
+def read_pixels(proc, count):
+    data = bytearray()
+    deadline = time.monotonic() + 20
+    while len(data) < count * 3:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not select.select([proc.stdout], [], [], remaining)[0]:
+            break
+        chunk = os.read(proc.stdout.fileno(), count * 3 - len(data))
+        if not chunk:
+            break
+        data.extend(chunk)
+    return data
+
+
+def verify_green_frames(rgb, count):
+    if len(rgb) != 3 * count:
+        raise ValueError(f"Nhận {len(rgb) // 3}/{count} khung RGB ({len(rgb)} byte)")
+    for i in range(count):
+        red, green, blue = rgb[i * 3:i * 3 + 3]
+        if green < 200 or max(red, blue) > 45:
+            raise ValueError(f"Sai màu ở khung {i + 1}: {(red, green, blue)}")
+
+
+def check_recording(url):
+    # Jammy FFmpeg 4.4 synthesizes a late first DTS during default RTSP probing.
+    with tempfile.TemporaryDirectory() as tmp:
+        video = Path(tmp) / "screen.mkv"
+        run("ffmpeg", "-nostdin", "-v", "error", "-xerror", "-rtsp_transport", "tcp",
+            "-analyzeduration", "1", "-probesize", "32", "-i", url,
+            "-frames:v", "45", "-c:v", "copy", video)
+        result = run("ffprobe", "-v", "error", "-select_streams", "v:0", "-show_packets",
+                     "-show_entries", "packet=pts", "-of", "json", video)
+        timestamps = [packet["pts"] for packet in json.loads(result.stdout)["packets"]]
+        assert len(timestamps) == 45, len(timestamps)
+        assert all(after > before for before, after in zip(timestamps, timestamps[1:])), timestamps
+
+
+def verify_monitor(lines):
+    reports = "\n".join(lines)
+    cpu = re.findall(r"CPU tiến trình: ([0-9.]+)%", reports)
+    samples = re.findall(r"RTSP stats 2 client · ([0-9.]+) FPS · (\d+) kbit/s · (\d+) khung bị bỏ", reports)
+    assert cpu and all(0 <= float(value) <= 100 for value in cpu), reports
+    assert any(0 < float(fps) < 40 and int(bitrate) > 0 for fps, bitrate, _ in samples), reports
+    for label in ("Đầu ra: 1920 × 1080", "Phiên phát:", "Tổng gửi:", "NVENC:",
+                  "Độ trễ encode:", "Hàng đợi:", "127.0.0.1 · TCP", "127.0.0.1 · UDP"):
+        assert label in reports, label
+
+
+def check_keyframes(binary, codec, encoder):
+    run("xsetroot", "-solid", "lime")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     url = f"rtsp://127.0.0.1:{port}/screen"
+
+    def decoder(transport, frames):
+        # Test decoded pixels independently of the output muxer's timestamp policy.
+        return ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-rtsp_transport", transport,
+                "-i", url, "-vf", "crop=8:8,scale=1:1,setpts=N/(30*TB)", "-threads", "1",
+                "-vsync", "0", "-pix_fmt", "rgb24", "-frames:v", str(frames), "-f", "rawvideo", "-"]
+
     with child(binary, "serve", "--monitor", "RIGHT", "--port", str(port),
-               "--resolution", "1080p") as server:
+               "--resolution", "1080p", "--codec", codec, "--encoder", encoder, "--stat") as server:
         assert select.select([server.stdout], [], [], 10)[0]
         assert url in server.stdout.readline().decode()
-        for transport in ("tcp", "udp"):
-            result = run("ffmpeg", "-nostdin", "-v", "warning", "-xerror", "-rtsp_transport",
-                         transport, "-i", url, "-frames:v", "95", "-f", "null", "-", check=False)
-            assert result.returncode == 0, result.stderr
-    print("ĐẠT: giải mã H.264 1080p qua nhiều keyframe trên TCP và UDP.", flush=True)
+        reports = []
+        reader = threading.Thread(target=lambda: reports.extend(line.decode() for line in server.stdout), daemon=True)
+        reader.start()
+        check_rtp_clock(url)
+        check_recording(url)
+        with child(*decoder("tcp", 1800)) as first:
+            verify_green_frames(read_pixels(first, 1), 1)
+            for transport in ("udp", "tcp"):
+                decoded = sp.run(decoder(transport, 95), capture_output=True, timeout=30)
+                if decoded.returncode or decoded.stderr:
+                    raise RuntimeError(f"{codec}/{encoder}/{transport}: {decoded.stderr.decode()}")
+                verify_green_frames(decoded.stdout, 95)
+                assert first.poll() is None, "Client đầu bị ngắt khi client thứ hai kết nối"
+            # Read the first client's queued frames too, including the initial IDR.
+            verify_green_frames(read_pixels(first, 94), 94)
+        verify_monitor(reports.copy())
+        server.terminate()
+        reader.join(timeout=5)
+    print(f"ĐẠT {codec}/{encoder}: 1080p, màu đúng từ khung đầu, hai client và kết nối lại.", flush=True)
 
 
 def main():
@@ -142,11 +216,11 @@ def main():
     binary = args.binary.resolve(strict=True)
     if args.inside_xvfb:
         configure_monitors(binary)
-        check_h264_keyframes(binary)
         with tempfile.TemporaryDirectory() as tmp:
             for encoder in (["cpu", "nvidia"] if args.nvidia else ["cpu"]):
                 for codec in ("h264", "h265"):
                     check_stream(binary, Path(tmp), codec, encoder)
+                    check_keyframes(binary, codec, encoder)
         return
     env = dict(os.environ, XDG_SESSION_TYPE="x11")
     env.pop("WAYLAND_DISPLAY", None)

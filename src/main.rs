@@ -84,3 +84,65 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::encoding::{Encoder, Resolution, VideoCodec};
+
+    #[test]
+    fn serve_defaults_match_the_desktop_settings() {
+        let cli = Cli::try_parse_from(["screen-rtsp", "serve"]).unwrap();
+        let Some(Action::Serve {
+            bind,
+            port,
+            fps,
+            bitrate_kbps,
+            stats,
+            encoding,
+            monitor,
+        }) = cli.command
+        else {
+            panic!("expected serve")
+        };
+        assert_eq!(bind.to_string(), "127.0.0.1");
+        assert_eq!((port, fps, bitrate_kbps), (8554, 30, 4000));
+        assert!(!stats && monitor.is_none());
+        assert_eq!(encoding.codec, VideoCodec::H264);
+        assert_eq!(encoding.encoder, Encoder::Cpu);
+        assert_eq!(encoding.resolution, Resolution::Original);
+    }
+
+    #[test]
+    fn cli_rejects_invalid_network_encoding_and_rate_options() {
+        for (flag, value) in [
+            ("--bind", "localhost?"),
+            ("--port", "65536"),
+            ("--fps", "0"),
+            ("--fps", "121"),
+            ("--bitrate", "0"),
+            ("--bitrate", "2048001"),
+            ("--codec", "bad"),
+            ("--encoder", "bad"),
+            ("--resolution", "881x312"),
+        ] {
+            assert!(
+                Cli::try_parse_from(["app", "serve", flag, value]).is_err(),
+                "{flag} {value}"
+            );
+        }
+        let cli = Cli::try_parse_from([
+            "app", "serve", "--bind", "::1", "--port", "65535", "--fps", "120", "--stat",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Action::Serve {
+                stats: true,
+                port: 65535,
+                fps: 120,
+                ..
+            })
+        ));
+    }
+}

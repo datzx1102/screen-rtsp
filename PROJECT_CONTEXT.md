@@ -6,7 +6,7 @@
 
 `src/capture/` quản lý nguồn hình. X11 đọc monitor RandR, tính tọa độ pixel cuối cùng và cố định kích thước nguồn. Wayland dùng ashpd để giữ một phiên ScreenCast và mở một PipeWire remote mới khi GStreamer dựng media. Vòng đời của file descriptor gắn với nguồn của media đó để hỗ trợ kết nối lại.
 
-`src/server.rs` giữ một RTSP media factory dùng chung ở `/screen`. `src/encoding.rs` chọn encoder, định dạng pixel và RTP payloader cho chuẩn video đã chọn. CPU dùng I420 với x264/x265. GPU dùng NV12 với NVIDIA NVENC và thử một khung hình trước khi mở listener. GStreamer quản lý các kết nối RTSP. GLib xử lý tín hiệu thoát và theo dõi lúc desktop thu hồi quyền.
+`src/server.rs` tạo một RTP payloader riêng cho mỗi phiên RTSP ở `/screen`. `src/server/producer.rs` dùng chung pipeline capture/encode giữa các client, nối từng appsrc sau khung truy cập ngẫu nhiên và trả lại tài nguyên khi client cuối ngắt. `src/encoding.rs` chọn encoder, định dạng pixel và parser phát access unit có header ở IDR. CPU dùng I420 với x264/x265. GPU dùng NV12 với NVIDIA NVENC và thử một khung hình trước khi mở listener. GStreamer quản lý các kết nối RTSP. GLib xử lý tín hiệu thoát và theo dõi lúc desktop thu hồi quyền.
 
 Đặc tả và các điều kiện nghiệm thu nằm trong [docs/spec.md](docs/spec.md). Nhật ký xác minh thực tế nằm trong [WORKLOG.md](WORKLOG.md).
 

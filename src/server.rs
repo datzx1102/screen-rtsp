@@ -1,11 +1,11 @@
-use crate::capture::{Capture, PIPEWIRE_SOURCE_NAME};
+mod producer;
+use crate::capture::Capture;
 use crate::encoding::VideoEncoding;
 use gst::glib;
 use gst_rtsp_server::prelude::*;
-use gst_rtsp_server::{gst_rtsp::RTSPLowerTrans, RTSPMedia, RTSPMediaFactory, RTSPServer};
+use gst_rtsp_server::{gst_rtsp::RTSPLowerTrans, RTSPMediaFactory, RTSPServer};
 use std::net::{IpAddr, SocketAddr};
-use std::os::fd::AsRawFd;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
 pub fn serve(
@@ -19,11 +19,11 @@ pub fn serve(
 ) -> Result<(), String> {
     gst::init().map_err(|e| format!("Không khởi tạo được GStreamer: {e}"))?;
     let capture = Arc::new(capture);
-    let output = encoding.rtp_launch(fps, bitrate_kbps)?;
+    let output = encoding.encoder_launch(fps, bitrate_kbps)?;
     let launch = format!(
-        "( {} ! videorate ! video/x-raw,framerate={fps}/1 \
+        "{} ! videorate ! video/x-raw,framerate={fps}/1 \
          ! queue name=capture_queue leaky=downstream max-size-buffers=2 max-size-time=0 max-size-bytes=0 \
-         ! videoconvert ! videoscale add-borders=true ! {output} )",
+         ! videoconvert ! videoscale add-borders=true ! {output} ! appsink name=encoded sync=false",
         capture.source_launch()
     );
     // RTSP normally parses the launch description on the first DESCRIBE.
@@ -33,8 +33,12 @@ pub fn serve(
     let main_loop = glib::MainLoop::new(None, false);
     let failure = Arc::new(OnceLock::new());
     let factory = RTSPMediaFactory::new();
-    factory.set_launch(&launch);
-    factory.set_shared(true);
+    let codec = encoding.codec.as_str();
+    // GStreamer 1.20 can insert SPS/PPS between H.264 IDR slices at interval -1.
+    let interval = if codec == "h264" { 1 } else { -1 };
+    let transport = format!("( appsrc name=viewer ! identity single-segment=true name=timeline ! rtp{codec}pay name=pay0 pt=96 config-interval={interval} )");
+    gst::parse::launch(&transport).map_err(|e| format!("Không tạo được pipeline RTP: {e}"))?;
+    factory.set_launch(&transport);
     factory.set_protocols(RTSPLowerTrans::UDP | RTSPLowerTrans::TCP);
     let stats = show_stats.then(|| Arc::new(crate::stats::Counters::default()));
     factory.connect_media_configure({
@@ -42,13 +46,26 @@ pub fn serve(
         let capture = capture.clone();
         let failure = failure.clone();
         let main_loop = main_loop.clone();
+        let active = Mutex::new(Weak::<producer::Producer>::new());
         move |_, media| {
-            let result = configure_remote(&capture, media).and_then(|()| {
-                if let Some(stats) = &stats {
-                    stats.attach(media)?;
-                }
-                Ok(())
-            });
+            let result = (|| {
+                let mut active = active.lock().unwrap();
+                let source = match active.upgrade() {
+                    Some(source) => source,
+                    None => {
+                        let source = Arc::new(producer::Producer::new(
+                            &launch,
+                            &capture,
+                            stats.as_ref(),
+                            main_loop.clone(),
+                            failure.clone(),
+                        )?);
+                        *active = Arc::downgrade(&source);
+                        source
+                    }
+                };
+                source.connect(media)
+            })();
             if let Err(error) = result {
                 let _ = failure.set(error);
                 main_loop.quit();
@@ -111,22 +128,6 @@ pub fn serve(
     }
     if let Some(error) = failure.get() {
         return Err(error.clone());
-    }
-    Ok(())
-}
-
-fn configure_remote(capture: &Capture, media: &RTSPMedia) -> Result<(), String> {
-    if let Some(remote) = capture.open_remote()? {
-        let bin = media
-            .element()
-            .downcast::<gst::Bin>()
-            .map_err(|_| "Pipeline RTSP thiếu bin nguồn")?;
-        let source = bin
-            .by_name(PIPEWIRE_SOURCE_NAME)
-            .ok_or("Không tìm thấy nguồn PipeWire trong pipeline RTSP")?;
-        source.set_property("fd", remote.as_raw_fd());
-        // pipewiresrc borrows this fd, including across state changes.
-        source.add_weak_ref_notify(move || drop(remote));
     }
     Ok(())
 }

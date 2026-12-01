@@ -139,7 +139,9 @@ def exercise(app, screenshot, nvidia):
 
     def tab(name):
         label = control(window, role.LABEL, name)
-        rect = label.get_extents(Atspi.CoordType.SCREEN)
+        # Xvfb runs without a window manager. The test window starts at (0, 0).
+        # GTK 4.14 supports window-relative coordinates through AT-SPI.
+        rect = label.get_extents(Atspi.CoordType.WINDOW)
         assert Atspi.generate_mouse_event(rect.x + rect.width // 2, rect.y + rect.height // 2, "b1c")
 
 
@@ -193,11 +195,11 @@ def exercise(app, screenshot, nvidia):
     assert size.set_text_contents("880x312")
     start_and_verify("h264", (880, 312))
     stop()
-    choose(resolution, "720p", Gdk.KEY_Up)
+    choose(resolution, "720p", (Gdk.KEY_Home, Gdk.KEY_Down, Gdk.KEY_Down))
     choose(codec, "H.265", Gdk.KEY_End)
     start_and_verify("hevc", (1280, 720))
     stop()
-    choose(resolution, "1080p", Gdk.KEY_Up)
+    choose(resolution, "1080p", (Gdk.KEY_Home, Gdk.KEY_Down))
     start_and_verify("hevc", (1920, 1080))
     if nvidia:
         stop()

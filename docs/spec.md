@@ -6,7 +6,7 @@ Người dùng Ubuntu Desktop chọn một màn hình và phát video H.264 ho�
 
 1. Trên X11, `list` liệt kê các màn hình hoạt động. `serve --monitor TÊN` chỉ phát màn hình đã chọn. Nếu chỉ có một màn hình, `serve` tự chọn màn hình đó. Khi có nhiều màn hình hoặc tên không tồn tại, CLI hướng dẫn người dùng chọn lại.
 2. Trên Wayland, `serve` mở hộp thoại ScreenCast của desktop để người dùng chọn một màn hình. Tài nguyên của phiên chia sẻ được giữ trong thời gian phát. Hủy cấp quyền phải có thông báo và mã thoát khác 0.
-3. Mặc định, server nghe tại `rtsp://127.0.0.1:8554/screen`. Người vận hành có thể chọn địa chỉ IP, cổng, tốc độ khung hình và bitrate. Nhiều client có thể xem đồng thời.
+3. Mặc định, server nghe tại `rtsp://127.0.0.1:8554/screen`. Người vận hành có thể chọn địa chỉ IP, cổng, tốc độ khung hình và bitrate. Nhiều client có thể xem đồng thời. Client vào muộn hoặc kết nối lại phải nhận đúng hình từ khung giải mã đầu tiên trong khi các client khác tiếp tục xem.
 4. Ctrl+C hoặc SIGTERM kết thúc server và giải phóng cổng. Lỗi chọn màn hình, lỗi cấu hình và cổng đang được dùng phải báo rõ.
 5. Chuẩn video và thiết bị mã hóa được chọn độc lập qua GUI hoặc hai cờ `--codec h264|h265`, `--encoder cpu|nvidia`. Khi bỏ qua cả hai, luồng là H.264 mã hóa trên CPU, kể cả trên máy có GPU NVIDIA.
 6. Khi chọn NVIDIA, server phải dùng NVENC và báo lỗi trước khi công bố URL nếu không thể mở phiên mã hóa. CPU phải hoạt động trên máy thiếu GPU hoặc driver NVIDIA.

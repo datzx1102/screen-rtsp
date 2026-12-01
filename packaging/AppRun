@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-appdir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+appdir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 export PATH="$appdir/usr/bin:${PATH:-/usr/bin:/bin}"
 export LD_LIBRARY_PATH="$appdir/usr/lib"
 export XDG_DATA_DIRS="$appdir/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"

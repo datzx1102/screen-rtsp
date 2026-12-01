@@ -1,7 +1,7 @@
 mod clients;
 mod system;
 use gst::glib;
-use gst_rtsp_server::{prelude::*, RTSPMedia, RTSPServer};
+use gst_rtsp_server::{prelude::*, RTSPServer};
 use std::collections::BTreeMap;
 use std::{
     sync::{
@@ -30,11 +30,7 @@ fn running_time(pad: &gst::Pad, info: &gst::PadProbeInfo) -> Option<gst::ClockTi
 }
 
 impl Counters {
-    pub fn attach(self: &Arc<Self>, media: &RTSPMedia) -> Result<(), String> {
-        let bin = media
-            .element()
-            .downcast::<gst::Bin>()
-            .map_err(|_| "Thiếu bin RTSP")?;
+    pub fn attach(self: &Arc<Self>, bin: &gst::Bin) -> Result<(), String> {
         let encoder = bin.by_name("encoder").ok_or("Thiếu encoder")?;
         *self.encoder.lock().unwrap() = encoder.downgrade();
         let input = encoder.static_pad("sink").ok_or("Thiếu đầu vào encoder")?;
@@ -187,8 +183,7 @@ mod tests {
         .downcast::<gst::Pipeline>()
         .unwrap();
         let stats = Arc::new(Counters::default());
-        let media = RTSPMedia::new(pipeline.clone());
-        stats.attach(&media).unwrap();
+        stats.attach(pipeline.upcast_ref()).unwrap();
         pipeline.set_state(gst::State::Playing).unwrap();
         let end = pipeline
             .bus()
