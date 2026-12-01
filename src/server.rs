@@ -15,14 +15,15 @@ pub fn serve(
     fps: u32,
     bitrate_kbps: u32,
     encoding: VideoEncoding,
+    show_stats: bool,
 ) -> Result<(), String> {
     gst::init().map_err(|e| format!("Không khởi tạo được GStreamer: {e}"))?;
     let capture = Arc::new(capture);
     let output = encoding.rtp_launch(fps, bitrate_kbps)?;
     let launch = format!(
         "( {} ! videorate ! video/x-raw,framerate={fps}/1 \
-         ! queue leaky=downstream max-size-buffers=2 max-size-time=0 max-size-bytes=0 \
-         ! videoconvert ! videoscale ! {output} )",
+         ! queue name=capture_queue leaky=downstream max-size-buffers=2 max-size-time=0 max-size-bytes=0 \
+         ! videoconvert ! videoscale add-borders=true ! {output} )",
         capture.source_launch()
     );
     // RTSP normally parses the launch description on the first DESCRIBE.
@@ -35,12 +36,20 @@ pub fn serve(
     factory.set_launch(&launch);
     factory.set_shared(true);
     factory.set_protocols(RTSPLowerTrans::UDP | RTSPLowerTrans::TCP);
+    let stats = show_stats.then(|| Arc::new(crate::stats::Counters::default()));
     factory.connect_media_configure({
+        let stats = stats.clone();
         let capture = capture.clone();
         let failure = failure.clone();
         let main_loop = main_loop.clone();
         move |_, media| {
-            if let Err(error) = configure_remote(&capture, media) {
+            let result = configure_remote(&capture, media).and_then(|()| {
+                if let Some(stats) = &stats {
+                    stats.attach(media)?;
+                }
+                Ok(())
+            });
+            if let Err(error) = result {
                 let _ = failure.set(error);
                 main_loop.quit();
             }
@@ -86,7 +95,11 @@ pub fn serve(
     });
 
     println!("RTSP ready rtsp://{address}/screen");
+    let monitor = stats.map(|s| s.report(server.clone()));
     main_loop.run();
+    if let Some(timer) = monitor {
+        timer.remove();
+    }
     listener_id.remove();
     for client in server.client_filter(None) {
         client.close();

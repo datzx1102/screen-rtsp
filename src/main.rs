@@ -2,6 +2,7 @@ mod capture;
 mod encoding;
 mod gui;
 mod server;
+mod stats;
 
 use clap::{Parser, Subcommand};
 use encoding::VideoEncoding;
@@ -45,6 +46,9 @@ enum Action {
         /// Bitrate video mục tiêu, tính bằng kbit/s.
         #[arg(long = "bitrate", default_value_t = DEFAULT_BITRATE, value_parser = clap::value_parser!(u32).range(1..=2048000))]
         bitrate_kbps: u32,
+        /// In thống kê mã hóa mỗi giây.
+        #[arg(long)]
+        stats: bool,
         #[command(flatten)]
         encoding: VideoEncoding,
     },
@@ -60,11 +64,12 @@ fn run(command: Action) -> Result<(), String> {
             port,
             fps,
             bitrate_kbps,
+            stats,
             encoding,
         } => {
             encoding.validate_bitrate(bitrate_kbps)?;
             let capture = capture::select(monitor.as_deref())?;
-            server::serve(capture, bind, port, fps, bitrate_kbps, encoding)?;
+            server::serve(capture, bind, port, fps, bitrate_kbps, encoding, stats)?;
         }
     }
     Ok(())

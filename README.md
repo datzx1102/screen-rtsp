@@ -19,6 +19,10 @@ Những lần sau có thể nhấp đúp AppImage. Nếu môi trường chặn F
 3. Bấm **Bắt đầu phát**. Khi thấy **Đang phát**, sao chép URL và mở trong VLC qua **Media → Open Network Stream**.
 4. Bấm **Dừng phát** để thay đổi cấu hình. Đóng cửa sổ cũng dừng server. Với X11, hãy dừng trước khi cắm, rút hoặc sắp xếp lại màn hình.
 
+**Độ phân giải đầu ra** mặc định là **Gốc**. Chọn **1080p** (1920×1080) hoặc **720p** (1280×720) để xuất đúng kích thước đó. Hình giữ nguyên tỷ lệ và có viền nếu màn hình nguồn khác tỷ lệ 16:9. CLI tương ứng là `serve --resolution original|1080p|720p`.
+
+Khi đang phát, GUI cập nhật thống kê mỗi giây. Số client đếm kết nối RTSP đang PLAY. FPS và kbit/s đo tại đầu ra encoder, tính một lần cho luồng dùng chung. Số khung bị bỏ là tổng số khung bị loại do hàng đợi trước encoder đầy kể từ khi bấm bắt đầu phát. Có thể xem cùng dòng thống kê trong CLI với `serve --stats`.
+
 ![Cửa sổ đang phát màn hình RIGHT ở 15 fps, dùng H.265 và NVIDIA NVENC](docs/giao-dien.png)
 
 Gói mang theo server GStreamer RTSP, bộ mã hóa CPU x264/x265, plugin NVIDIA NVENC, plugin capture và `xrandr`. Máy đích dùng thư viện GTK4, PipeWire, driver đồ họa và phiên đăng nhập của Ubuntu Desktop. Trên GNOME Wayland cần backend `xdg-desktop-portal-gnome`. Hãy mở ứng dụng bằng tài khoản đang dùng desktop. Để dùng NVENC, máy phát cần GPU NVIDIA hỗ trợ chuẩn đã chọn và driver NVIDIA Linux có thư viện NVENC. Với lựa chọn CPU, ứng dụng dùng bộ mã hóa phần mềm và chạy được trên máy không có GPU NVIDIA.

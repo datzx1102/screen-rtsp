@@ -1,12 +1,17 @@
 use crate::{
     capture,
-    encoding::{Encoder, VideoCodec},
+    encoding::{Encoder, Resolution, VideoCodec},
     DEFAULT_BIND, DEFAULT_BITRATE, DEFAULT_FPS, DEFAULT_PORT,
 };
 use gtk::{accessible::Property, gio, prelude::*};
 use std::{cell::RefCell, net::IpAddr};
 
 const CODECS: [(VideoCodec, &str); 2] = [(VideoCodec::H264, "H.264"), (VideoCodec::H265, "H.265")];
+const RESOLUTIONS: [(Resolution, &str); 3] = [
+    (Resolution::Original, "Gốc"),
+    (Resolution::FullHd, "1080p"),
+    (Resolution::Hd, "720p"),
+];
 const ENCODERS: [(Encoder, &str); 2] = [(Encoder::Cpu, "CPU"), (Encoder::Nvidia, "NVIDIA NVENC")];
 
 pub(super) struct Form {
@@ -19,6 +24,7 @@ pub(super) struct Form {
     port: gtk::SpinButton,
     codec: gtk::DropDown,
     encoder: gtk::DropDown,
+    resolution: gtk::DropDown,
     fps: gtk::SpinButton,
     bitrate: gtk::SpinButton,
 }
@@ -90,6 +96,8 @@ impl Form {
         let port = spin(u16::MAX.into(), 1, DEFAULT_PORT.into());
         let codec = encoding_picker(&CODECS);
         let encoder = encoding_picker(&ENCODERS);
+        let resolution = encoding_picker(&RESOLUTIONS);
+        grid.attach(&field("Độ phân giải đầu ra", &resolution), 0, 4, 2, 1);
         let fps = spin(120, 1, DEFAULT_FPS);
         let bitrate = spin(2_048_000, 100, DEFAULT_BITRATE);
         grid.attach(&field("Địa chỉ IP", &bind), 0, 1, 1, 1);
@@ -108,6 +116,7 @@ impl Form {
             port,
             codec,
             encoder,
+            resolution,
             fps,
             bitrate,
         }
@@ -138,7 +147,7 @@ impl Form {
     }
 
     pub fn set_inputs_sensitive(&self, sensitive: bool) {
-        for picker in [&self.picker, &self.codec, &self.encoder] {
+        for picker in [&self.picker, &self.codec, &self.encoder, &self.resolution] {
             picker.set_sensitive(sensitive);
         }
         self.refresh.set_sensitive(sensitive);
@@ -170,8 +179,14 @@ impl Form {
         let (encoder, _) = ENCODERS
             .get(self.encoder.selected() as usize)
             .ok_or("Hãy chọn bộ mã hóa.")?;
+        let (resolution, _) = RESOLUTIONS
+            .get(self.resolution.selected() as usize)
+            .ok_or("Hãy chọn độ phân giải.")?;
         let mut args = vec![
             "serve".into(),
+            "--stats".into(),
+            "--resolution".into(),
+            resolution.as_str().into(),
             "--bind".into(),
             ip.to_string(),
             "--port".into(),

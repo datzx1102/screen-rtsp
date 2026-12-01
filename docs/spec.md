@@ -20,6 +20,8 @@ Trên X11, vùng pixel của màn hình được chọn theo bố trí RandR t�
 - Người dùng có thể dừng luồng hoặc đóng cửa sổ để kết thúc phiên phát. Sau khi dừng, có thể đổi màn hình hoặc cổng rồi phát tiếp.
 - Script release tạo AppImage và SHA-256 cho Ubuntu Desktop x86_64. Nhấp đúp mở GUI. Các lệnh CLI vẫn dùng được qua chính tệp AppImage.
 
+GUI và CLI cho phép giữ độ phân giải gốc hoặc xuất 1920×1080 / 1280×720 với tỷ lệ hình gốc. GUI hiển thị mỗi giây số client đang PLAY, tốc độ khung và bitrate video thực đo, cùng số khung bị bỏ do hàng đợi quá tải từ đầu phiên. Dừng phát sẽ ẩn dòng thống kê.
+
 ## Điều kiện nghiệm thu
 
 - Qua CLI, phân biệt được lựa chọn hợp lệ và lỗi chọn màn hình.

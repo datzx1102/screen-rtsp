@@ -5,12 +5,14 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import socket
 import subprocess as sp
 import sys
 import tempfile
 import time
+from contextlib import ExitStack
 
 import gi
 
@@ -77,14 +79,14 @@ def choose(picker, target, key):
         node.get_name().startswith(target) for node in tree(toggle)))
 
 
-def verify_video(url, expected_codec):
+def verify_video(url, expected_codec, dimensions):
     probe = sp.check_output(["ffprobe", "-v", "error", "-rtsp_transport", "tcp", "-count_frames",
                              "-read_intervals", "%+#3", "-select_streams", "v:0", "-show_entries",
                              "stream=codec_name,width,height,r_frame_rate,nb_read_frames", "-of",
                              "json", url], timeout=20)
     stream, = json.loads(probe)["streams"]
     assert (stream["codec_name"], stream["width"], stream["height"],
-            stream["r_frame_rate"]) == (expected_codec, 320, 240, "15/1"), stream
+            stream["r_frame_rate"]) == (expected_codec, *dimensions, "15/1"), stream
     assert int(stream["nb_read_frames"]) >= 1, stream
 
 
@@ -102,6 +104,7 @@ def exercise(app, screenshot, nvidia):
     choose(picker_showing(window, "LEFT"), "RIGHT", Gdk.KEY_End)
     codec = picker_showing(window, "H.264")
     encoder = picker_showing(window, "CPU")
+    resolution = picker_showing(window, "Gốc")
 
     ip = control(window, role.TEXT, "Địa chỉ IP")
     assert ip.set_text_contents("127.0.0.1")
@@ -122,12 +125,12 @@ def exercise(app, screenshot, nvidia):
         with socket.socket() as sock:
             return sock.connect_ex(("127.0.0.1", port)) != 0
 
-    def start_and_verify(expected_codec):
+    def start_and_verify(expected_codec, dimensions=(320, 240)):
         action(button("Bắt đầu phát"))
         control(window, role.LABEL, url)
-        for widget in (codec, encoder):
+        for widget in (codec, encoder, resolution):
             assert not widget.get_state_set().contains(Atspi.StateType.SENSITIVE)
-        verify_video(url, expected_codec)
+        verify_video(url, expected_codec, dimensions)
 
     def stop():
         action(button("Dừng phát"))
@@ -135,17 +138,39 @@ def exercise(app, screenshot, nvidia):
         button("Bắt đầu phát")
 
     start_and_verify("h264")
+    def stats_match(clients):
+        for node in tree(window):
+            if node.get_role() != role.LABEL:
+                continue
+            match = re.fullmatch(r"(\d+) client · ([0-9.]+) FPS · (\d+) kbit/s · (\d+) khung bị bỏ", node.get_name())
+            if match and int(match[1]) == clients:
+                return (float(match[2]) > 0 and int(match[3]) > 0) if clients else float(match[2]) == 0
+        return False
+
+    wait_for("0 client", lambda: stats_match(0))
+    with ExitStack() as viewers:
+        for count in (1, 2):
+            viewer = sp.Popen(["ffmpeg", "-nostdin", "-loglevel", "error", "-rtsp_transport", "tcp",
+                               "-i", url, "-c:v", "copy", "-f", "null", "-"], stdout=sp.DEVNULL)
+            viewers.callback(viewer.wait, 5)
+            viewers.callback(viewer.terminate)
+            wait_for(f"{count} client với FPS và bitrate đo được", lambda: stats_match(count))
+    wait_for("số client về 0 khi ngắt", lambda: stats_match(0))
     action(button("Sao chép URL"))
     clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
     wait_for("URL trên clipboard", lambda: clipboard.wait_for_text() == url)
 
     stop()
+    choose(resolution, "720p", Gdk.KEY_End)
     choose(codec, "H.265", Gdk.KEY_End)
-    start_and_verify("hevc")
+    start_and_verify("hevc", (1280, 720))
+    stop()
+    choose(resolution, "1080p", Gdk.KEY_Up)
+    start_and_verify("hevc", (1920, 1080))
     if nvidia:
         stop()
         choose(encoder, "NVIDIA NVENC", Gdk.KEY_End)
-        start_and_verify("hevc")
+        start_and_verify("hevc", (1920, 1080))
 
     if screenshot:
         frame = window.get_extents(Atspi.CoordType.SCREEN)
@@ -156,13 +181,13 @@ def exercise(app, screenshot, nvidia):
     if nvidia:
         stop()
         choose(codec, "H.264", Gdk.KEY_Home)
-        start_and_verify("h264")
+        start_and_verify("h264", (1920, 1080))
     action(window, "window.close")
     assert app.wait(timeout=8) == 0
     wait_for("đóng cổng khi thoát GUI", port_closed)
     encoders = "CPU và NVIDIA NVENC" if nvidia else "CPU"
     print(f"ĐẠT: mặc định H.264/CPU, chọn RIGHT, phục hồi lỗi cổng, sao chép URL, "
-          f"giải mã H.264 và H.265 ({encoders}) ở 320×240/15 fps, dừng và đóng GUI.")
+          f"giải mã H.264 và H.265 ({encoders}) ở 15 fps, chọn Gốc/720p/1080p, thống kê 0/1/2 client, dừng và đóng GUI.")
 
 
 def inside(args):

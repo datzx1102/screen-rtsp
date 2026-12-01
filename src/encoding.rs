@@ -33,8 +33,39 @@ impl Encoder {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub enum Resolution {
+    #[default]
+    Original,
+    #[value(name = "1080p")]
+    FullHd,
+    #[value(name = "720p")]
+    Hd,
+}
+
+impl Resolution {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Original => "original",
+            Self::FullHd => "1080p",
+            Self::Hd => "720p",
+        }
+    }
+
+    fn caps(self) -> &'static str {
+        match self {
+            Self::Original => "width=(int)[2,32766,2],height=(int)[2,32766,2]",
+            Self::FullHd => "width=1920,height=1080,pixel-aspect-ratio=1/1",
+            Self::Hd => "width=1280,height=720,pixel-aspect-ratio=1/1",
+        }
+    }
+}
+
 #[derive(Args, Clone, Copy, Default)]
 pub struct VideoEncoding {
+    /// Độ phân giải video đầu ra.
+    #[arg(long, value_enum, default_value_t)]
+    pub resolution: Resolution,
     /// Chuẩn nén video truyền qua RTSP.
     #[arg(long, value_enum, default_value_t)]
     pub codec: VideoCodec,
@@ -82,9 +113,10 @@ impl VideoEncoding {
                 ("NV12", encoder)
             }
         };
+        let dimensions = self.resolution.caps();
         Ok(format!(
-            "video/x-raw,format={format},width=(int)[2,32766,2],height=(int)[2,32766,2] \
-             ! {encoder} ! rtp{codec}pay name=pay0 pt=96 config-interval=-1"
+            "video/x-raw,format={format},{dimensions} \
+             ! {encoder} name=encoder ! rtp{codec}pay name=pay0 pt=96 config-interval=-1"
         ))
     }
 }

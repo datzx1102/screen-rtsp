@@ -37,6 +37,7 @@ struct Panel {
     status: gtk::Label,
     link: gtk::Box,
     url: gtk::Label,
+    stats: gtk::Label,
     child: RefCell<Option<gio::Subprocess>>,
     stopping: Cell<bool>,
     closing: Cell<bool>,
@@ -113,6 +114,8 @@ impl Panel {
         link.set_visible(false);
         column.append(&link);
 
+        let stats = gtk::Label::builder().xalign(0.0).visible(false).build();
+        column.append(&stats);
         let panel = Rc::new(Self {
             window: window.downgrade(),
             form,
@@ -120,6 +123,7 @@ impl Panel {
             status,
             link,
             url,
+            stats,
             child: RefCell::default(),
             stopping: Cell::new(false),
             closing: Cell::new(false),
@@ -226,6 +230,11 @@ impl Panel {
                             self.url.set_text(&url);
                             self.link.set_visible(true);
                         }
+                    } else if let Some(text) = line.strip_prefix("RTSP stats ") {
+                        if self.link.is_visible() && !self.stopping.get() {
+                            self.stats.set_text(text);
+                            self.stats.set_visible(true);
+                        }
                     } else if !line.trim().is_empty() {
                         last_message = line.trim().chars().take(500).collect();
                     }
@@ -241,6 +250,7 @@ impl Panel {
         let finished = child.wait_future().await;
         self.child.take();
         self.link.set_visible(false);
+        self.stats.set_visible(false);
         self.form.set_inputs_sensitive(true);
         self.action.set_sensitive(true);
         self.action.set_label("Bắt đầu phát");
@@ -274,6 +284,7 @@ impl Panel {
         }
         self.action.set_sensitive(false);
         self.link.set_visible(false);
+        self.stats.set_visible(false);
         self.message("Đang dừng…", false);
         child.send_signal(libc::SIGTERM);
         glib::timeout_add_local_once(Duration::from_secs(2), move || {

@@ -13,3 +13,5 @@
 Từ 0.2.0, định dạng triển khai là AppImage Type 2 cho Ubuntu Desktop x86_64. `scripts/release-appimage.sh` build bằng Cargo và tạo hai tệp trong `dist/`. `packaging/AppRun` thiết lập môi trường để tiến trình phát tìm được GStreamer, các plugin và scanner trong gói. GTK4, PipeWire, desktop portal và driver dùng phiên bản của hệ điều hành đích. Quy trình build và kiểm tra checksum nằm trong [README](README.md).
 
 Trên Ubuntu 22.04, bước đóng gói gọi `scripts/build-nvcodec.sh` để build plugin GStreamer 1.20 có hỗ trợ preset P4 khi driver NVIDIA chỉ cung cấp preset mới. Gói kèm mã nguồn, bản vá và thư viện mã hóa CPU. Máy build có thể tạo AppImage khi không có GPU. Máy phát chỉ cần GPU NVIDIA và driver NVENC khi người vận hành chọn NVIDIA.
+
+`src/stats.rs` gắn probe ở đầu ra encoder và theo dõi overrun của hàng đợi leaky khi bật `--stats`. Timer lấy trạng thái RTSP của các client. GUI nhận các dòng `RTSP stats` từ tiến trình con. Các preset độ phân giải được áp dụng ở caps sau videoscale.
