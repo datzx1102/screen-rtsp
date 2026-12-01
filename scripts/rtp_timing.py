@@ -13,7 +13,7 @@ def check_rtp_clock(url):
         def read(size):
             data = stream.read(size)
             if len(data) != size:
-                raise EOFError(f"RTP kết thúc sớm, nhận {len(data)}/{size} byte")
+                raise EOFError(f"RTP ended early after {len(data)}/{size} bytes")
             return data
 
         def request(method, target, headers):
@@ -26,7 +26,7 @@ def check_rtp_clock(url):
             reply = {}
             while (line := stream.readline()) != b"\r\n":
                 if not line:
-                    raise EOFError("RTSP kết thúc khi đọc header")
+                    raise EOFError("RTSP connection closed while reading headers")
                 key, value = line.decode().split(":", 1)
                 reply[key.lower()] = value.strip()
             return reply, read(int(reply.get("content-length", "0")))
@@ -44,7 +44,7 @@ def check_rtp_clock(url):
         markers = []
         while len(markers) < 36:
             magic, channel, length = struct.unpack("!BBH", read(4))
-            assert magic == ord("$"), "Thiếu interleaved RTP header"
+            assert magic == ord("$"), "Missing interleaved RTP header"
             packet = read(length)
             if channel == 1:
                 continue

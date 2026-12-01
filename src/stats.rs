@@ -31,10 +31,14 @@ fn running_time(pad: &gst::Pad, info: &gst::PadProbeInfo) -> Option<gst::ClockTi
 
 impl Counters {
     pub fn attach(self: &Arc<Self>, bin: &gst::Bin) -> Result<(), String> {
-        let encoder = bin.by_name("encoder").ok_or("Thiếu encoder")?;
+        let encoder = bin.by_name("encoder").ok_or("Missing encoder")?;
         *self.encoder.lock().unwrap() = encoder.downgrade();
-        let input = encoder.static_pad("sink").ok_or("Thiếu đầu vào encoder")?;
-        let output = encoder.static_pad("src").ok_or("Thiếu đầu ra encoder")?;
+        let input = encoder
+            .static_pad("sink")
+            .ok_or("Missing encoder input pad")?;
+        let output = encoder
+            .static_pad("src")
+            .ok_or("Missing encoder output pad")?;
         let pending = Arc::new(Mutex::new(BTreeMap::new()));
         let starts = pending.clone();
         input.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
@@ -64,10 +68,14 @@ impl Counters {
         });
         let queue = bin
             .by_name("capture_queue")
-            .ok_or("Thiếu hàng đợi capture")?;
+            .ok_or("Missing capture queue")?;
         *self.queue.lock().unwrap() = queue.downgrade();
-        let input = queue.static_pad("sink").ok_or("Thiếu đầu vào hàng đợi")?;
-        let output = queue.static_pad("src").ok_or("Thiếu đầu ra hàng đợi")?;
+        let input = queue
+            .static_pad("sink")
+            .ok_or("Missing capture queue input pad")?;
+        let output = queue
+            .static_pad("src")
+            .ok_or("Missing capture queue output pad")?;
         // Raw-video buffer offsets count frames. Number each input so that
         // a full-queue notification racing a dequeue cannot overcount drops.
         let sequence = AtomicU64::new(0);
@@ -135,7 +143,7 @@ impl Counters {
                 .upgrade()
                 .map(|q| {
                     format!(
-                        "{} / {} khung",
+                        "{} / {} frames",
                         q.property::<u32>("current-level-buffers"),
                         q.property::<u32>("max-size-buffers")
                     )
@@ -147,17 +155,17 @@ impl Counters {
             } else {
                 "—".into()
             };
-            println!("RTSP monitor Đầu ra: {dims}\tPhiên phát: {} s\tTổng gửi: {:.1} kbit/s\tCPU tiến trình: {load}\tNVENC: {}\tĐộ trễ encode: {delay}\tHàng đợi: {queue}",started.elapsed().as_secs(),sent as f64 * 0.008/seconds, gpu.lock().unwrap());
+            println!("RTSP monitor Output size: {dims}\tUptime: {} s\tTotal send rate: {:.1} kbit/s\tProcess CPU: {load}\tNVENC: {}\tEncoding latency: {delay}\tCapture queue: {queue}",started.elapsed().as_secs(),sent as f64 * 0.008/seconds, gpu.lock().unwrap());
             println!(
                 "RTSP clients {}",
                 if rows.is_empty() {
-                    "Chưa có client".into()
+                    "No clients connected".into()
                 } else {
                     rows.join("\t")
                 }
             );
             println!(
-                "RTSP stats {clients} client · {:.1} FPS · {:.0} kbit/s · {} khung bị bỏ",
+                "RTSP stats Viewers: {clients} · {:.1} FPS · {:.0} kbit/s · Dropped frames: {}",
                 frames as f64 / seconds,
                 bytes as f64 * 0.008 / seconds,
                 self.dropped.load(Relaxed)

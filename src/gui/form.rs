@@ -65,13 +65,15 @@ impl Form {
             .build();
         let picker = gtk::DropDown::from_strings(&[]);
         picker.set_hexpand(true);
-        picker.update_property(&[Property::Label("Màn hình")]);
+        picker.update_property(&[Property::Label("Monitor")]);
         let refresh = gtk::Button::from_icon_name("view-refresh-symbolic");
-        refresh.set_tooltip_text(Some("Làm mới màn hình"));
-        refresh.update_property(&[Property::Label("Làm mới màn hình")]);
+        refresh.set_tooltip_text(Some("Refresh monitors"));
+        refresh.update_property(&[Property::Label("Refresh monitors")]);
         let source = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         if wayland {
-            let note = gtk::Label::new(Some("Chọn trong hộp thoại Wayland khi bắt đầu phát."));
+            let note = gtk::Label::new(Some(
+                "Choose a monitor in the desktop sharing dialog when you start streaming.",
+            ));
             note.set_wrap(true);
             note.set_xalign(0.0);
             source.append(&gtk::Image::from_icon_name("video-display-symbolic"));
@@ -80,34 +82,34 @@ impl Form {
             source.append(&picker);
             source.append(&refresh);
         }
-        grid.attach(&field("Màn hình", &source), 0, 0, 2, 1);
+        grid.attach(&field("Monitor", &source), 0, 0, 2, 1);
 
         let bind = gtk::Entry::builder()
             .text(DEFAULT_BIND)
             .hexpand(true)
             .build();
         bind.set_tooltip_text(Some(
-            "Dùng IP của máy phát để cho phép máy khác trong LAN xem.",
+            "Enter this machine's LAN address to allow viewers on your network.",
         ));
         let port = spin(u16::MAX.into(), 1, DEFAULT_PORT.into());
         let codec = encoding_picker(&CODECS);
         let encoder = encoding_picker(&ENCODERS);
-        let resolution = gtk::DropDown::from_strings(&["Gốc", "1080p", "720p", "Tùy chỉnh"]);
+        let resolution = gtk::DropDown::from_strings(&["Original", "1080p", "720p", "Custom"]);
         let dimensions = gtk::Entry::builder().placeholder_text("2560x1080").build();
-        let custom = field("Rộng × cao (px)", &dimensions);
+        let custom = field("Width × height (px)", &dimensions);
         custom.set_visible(false);
         resolution.connect_selected_notify({
             let custom = custom.clone();
             move |picker| custom.set_visible(picker.selected() == 3)
         });
         grid.attach(&custom, 1, 4, 1, 1);
-        grid.attach(&field("Độ phân giải đầu ra", &resolution), 0, 4, 1, 1);
+        grid.attach(&field("Output resolution", &resolution), 0, 4, 1, 1);
         let fps = spin(120, 1, DEFAULT_FPS);
         let bitrate = spin(2_048_000, 100, DEFAULT_BITRATE);
-        grid.attach(&field("Địa chỉ IP", &bind), 0, 1, 1, 1);
-        grid.attach(&field("Cổng", &port), 1, 1, 1, 1);
-        grid.attach(&field("Chuẩn video", &codec), 0, 2, 1, 1);
-        grid.attach(&field("Bộ mã hóa", &encoder), 1, 2, 1, 1);
+        grid.attach(&field("IP address", &bind), 0, 1, 1, 1);
+        grid.attach(&field("Port", &port), 1, 1, 1, 1);
+        grid.attach(&field("Video codec", &codec), 0, 2, 1, 1);
+        grid.attach(&field("Encoder", &encoder), 1, 2, 1, 1);
         grid.attach(&field("FPS", &fps), 0, 3, 1, 1);
         grid.attach(&field("Bitrate (kbit/s)", &bitrate), 1, 3, 1, 1);
         Self {
@@ -135,7 +137,7 @@ impl Form {
         self.monitors.borrow_mut().clear();
         let model = gtk::StringList::new(&[]);
         self.picker.set_model(Some(&model));
-        let monitors = result.map_err(|_| "Lỗi đọc danh sách màn hình X11.")??;
+        let monitors = result.map_err(|_| "Could not read the X11 monitor list.")??;
         for monitor in &monitors {
             model.append(&format!(
                 "{} · {} × {}",
@@ -173,7 +175,7 @@ impl Form {
     pub fn serve_args(&self) -> Result<Vec<String>, String> {
         let ip: IpAddr = self.bind.text().trim().parse().map_err(|_| {
             self.bind.grab_focus();
-            "Địa chỉ IP không hợp lệ. Nhập địa chỉ IPv4 hoặc IPv6 của máy phát."
+            "Invalid IP address. Enter an IPv4 or IPv6 address assigned to this machine."
         })?;
         // Commit text still being edited when Start is activated by keyboard.
         for spin in [&self.port, &self.fps, &self.bitrate] {
@@ -181,10 +183,10 @@ impl Form {
         }
         let (codec, _) = CODECS
             .get(self.codec.selected() as usize)
-            .ok_or("Hãy chọn chuẩn video.")?;
+            .ok_or("Select a video codec.")?;
         let (encoder, _) = ENCODERS
             .get(self.encoder.selected() as usize)
-            .ok_or("Hãy chọn bộ mã hóa.")?;
+            .ok_or("Select an encoder.")?;
         let resolution = match self.resolution.selected() {
             0 => "original".into(),
             1 => "1080p".into(),
@@ -192,7 +194,7 @@ impl Form {
             _ => {
                 let text = self.dimensions.text();
                 if !matches!(text.parse::<Resolution>()?, Resolution::Custom(_, _)) {
-                    return Err("Nhập độ phân giải theo dạng 2560x1080.".into());
+                    return Err("Enter a resolution such as 2560x1080.".into());
                 }
                 text.to_string()
             }
@@ -216,7 +218,7 @@ impl Form {
             self.bitrate.value_as_int().to_string(),
         ];
         if !self.wayland {
-            let monitor = self.selected_name().ok_or("Hãy chọn một màn hình X11.")?;
+            let monitor = self.selected_name().ok_or("Select an X11 monitor.")?;
             args.extend(["--monitor".into(), monitor]);
         }
         Ok(args)

@@ -1,12 +1,12 @@
 use gtk::prelude::*;
 
 const FIELDS: [&str; 7] = [
-    "Đầu ra",
-    "Phiên phát",
-    "Tổng gửi",
-    "Hàng đợi",
-    "Độ trễ encode",
-    "CPU tiến trình",
+    "Output size",
+    "Uptime",
+    "Total send rate",
+    "Capture queue",
+    "Encoding latency",
+    "Process CPU",
     "NVENC",
 ];
 
@@ -22,7 +22,7 @@ impl Monitor {
         let content = gtk::Box::new(gtk::Orientation::Vertical, 10);
         content.add_css_class("monitor-panel");
         let summary = gtk::Label::builder()
-            .label("Chưa phát")
+            .label("Idle")
             .xalign(0.0)
             .wrap(true)
             .build();
@@ -43,9 +43,9 @@ impl Monitor {
                 .label("—")
                 .wrap(true)
                 .build();
-            if *name == "CPU tiến trình" {
+            if *name == "Process CPU" {
                 cell.set_tooltip_text(Some(
-                    "Tỷ lệ CPU của tiến trình phát trên tổng công suất CPU của máy (0–100%).",
+                    "CPU used by the streaming process as a share of total system CPU capacity (0–100%).",
                 ));
             }
             cell.append(&caption);
@@ -56,7 +56,7 @@ impl Monitor {
         content.append(&grid);
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let title = gtk::Label::builder()
-            .label("Client RTSP")
+            .label("RTSP clients")
             .xalign(0.0)
             .build();
         title.add_css_class("field-label");
@@ -65,7 +65,7 @@ impl Monitor {
             .xalign(0.0)
             .wrap(true)
             .selectable(true)
-            .label("Chưa có client")
+            .label("No clients connected")
             .build();
         content.append(&clients);
         let page = gtk::ScrolledWindow::builder()
@@ -92,8 +92,8 @@ impl Monitor {
     }
 
     pub fn clear(&self) {
-        self.summary.set_text("Chưa phát");
-        self.clients.set_text("Chưa có client");
+        self.summary.set_text("Idle");
+        self.clients.set_text("No clients connected");
         for value in &self.values {
             value.set_text("—");
         }

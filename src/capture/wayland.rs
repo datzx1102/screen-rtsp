@@ -30,7 +30,7 @@ impl Portal {
         ]
         .into_iter()
         .find(|mode| modes.contains(*mode))
-        .ok_or("Desktop portal không có chế độ con trỏ phù hợp.")?;
+        .ok_or("The desktop portal offers no compatible cursor mode.")?;
         proxy
             .select_sources(
                 &session,
@@ -51,13 +51,13 @@ impl Portal {
             .response()
             .map_err(portal_error)?;
         let [stream] = selection.streams() else {
-            return Err("Desktop portal phải trả về đúng một màn hình.".into());
+            return Err("The desktop portal must return exactly one monitor.".into());
         };
         if stream
             .source_type()
             .is_some_and(|kind| kind != SourceType::Monitor)
         {
-            return Err("Nguồn do desktop portal trả về không phải màn hình.".into());
+            return Err("The source returned by the desktop portal is not a monitor.".into());
         }
         Ok(Self {
             proxy,
@@ -95,8 +95,8 @@ impl Drop for Portal {
 
 fn portal_error(err: ashpd::Error) -> String {
     if matches!(err, ashpd::Error::Response(ResponseError::Cancelled)) {
-        "Đã hủy chia sẻ màn hình trong desktop portal.".into()
+        "Screen sharing was cancelled in the desktop portal.".into()
     } else {
-        format!("Desktop portal không thể chia sẻ màn hình ({err}). Kiểm tra PipeWire và ScreenCast portal của phiên Wayland.")
+        format!("The desktop portal could not share the monitor ({err}). Check PipeWire and the ScreenCast portal in your Wayland session.")
     }
 }

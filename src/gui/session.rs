@@ -6,7 +6,8 @@ use std::{
 };
 
 pub(super) fn spawn(arguments: Vec<String>) -> Result<gio::Subprocess, String> {
-    let executable = env::current_exe().map_err(|e| format!("Không tìm thấy chương trình: {e}"))?;
+    let executable =
+        env::current_exe().map_err(|e| format!("Could not locate the executable: {e}"))?;
     let mut argv = vec![executable.into_os_string()];
     argv.extend(arguments.into_iter().map(OsString::from));
     let argv: Vec<&OsStr> = argv.iter().map(OsString::as_os_str).collect();
@@ -26,7 +27,7 @@ pub(super) fn spawn(arguments: Vec<String>) -> Result<gio::Subprocess, String> {
     });
     launcher
         .spawn(&argv)
-        .map_err(|e| format!("Không mở được tiến trình phát: {e}"))
+        .map_err(|e| format!("Could not start the streaming process: {e}"))
 }
 
 pub(super) fn viewer_url(line: &str) -> Option<(String, bool)> {

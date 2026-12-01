@@ -13,8 +13,9 @@ use std::{
 const APP_ID: &str = "io.github.screenrtsp.ScreenRTSP";
 
 pub fn run() -> Result<(), String> {
-    gtk::init()
-        .map_err(|e| format!("Không mở được giao diện GTK. Hãy chạy trong phiên desktop: {e}"))?;
+    gtk::init().map_err(|e| {
+        format!("Could not open GTK. Run the application in a desktop session: {e}")
+    })?;
     glib::set_application_name("Screen RTSP");
     gtk::Window::set_default_icon_name(APP_ID);
     let app = gtk::Application::builder().application_id(APP_ID).build();
@@ -26,7 +27,7 @@ pub fn run() -> Result<(), String> {
         }
     });
     if app.run_with_args(&["screen-rtsp"]) != glib::ExitCode::SUCCESS {
-        return Err("Không thể chạy giao diện Screen RTSP.".into());
+        return Err("Could not start the Screen RTSP interface.".into());
     }
     Ok(())
 }
@@ -78,14 +79,14 @@ impl Panel {
         let settings = gtk::Box::new(gtk::Orientation::Vertical, 8);
         settings.add_css_class("stream-panel");
         settings.append(&form.grid);
-        tabs.append_page(&settings, Some(&gtk::Label::new(Some("Cài đặt"))));
+        tabs.append_page(&settings, Some(&gtk::Label::new(Some("Settings"))));
         let monitor = monitor::Monitor::new();
-        tabs.append_page(&monitor.page, Some(&gtk::Label::new(Some("Giám sát"))));
+        tabs.append_page(&monitor.page, Some(&gtk::Label::new(Some("Monitoring"))));
         column.append(&tabs);
         column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         let footer = gtk::Box::new(gtk::Orientation::Horizontal, 14);
         let status = gtk::Label::builder()
-            .label("Sẵn sàng")
+            .label("Ready")
             .hexpand(true)
             .xalign(0.0)
             .wrap(true)
@@ -93,7 +94,7 @@ impl Panel {
             .max_width_chars(38)
             .build();
         status.add_css_class("stream-status");
-        let action = gtk::Button::with_label("Bắt đầu phát");
+        let action = gtk::Button::with_label("Start streaming");
         action.add_css_class("suggested-action");
         action.set_valign(gtk::Align::Center);
         footer.append(&status);
@@ -112,8 +113,8 @@ impl Panel {
             .build();
         let copy = gtk::Button::from_icon_name("edit-copy-symbolic");
         copy.add_css_class("flat");
-        copy.set_tooltip_text(Some("Sao chép URL"));
-        copy.update_property(&[Property::Label("Sao chép URL")]);
+        copy.set_tooltip_text(Some("Copy URL"));
+        copy.update_property(&[Property::Label("Copy URL")]);
         copy.connect_clicked({
             let url = url.clone();
             move |button| button.clipboard().set_text(&url.text())
@@ -182,13 +183,13 @@ impl Panel {
 
     fn reload(self: &Rc<Self>) {
         self.action.set_sensitive(false);
-        self.message("Đang tìm màn hình…", false);
+        self.message("Looking for monitors…", false);
         let panel = self.clone();
         glib::spawn_future_local(async move {
             match panel.form.reload().await {
                 Ok(()) => {
                     panel.action.set_sensitive(true);
-                    panel.message("Sẵn sàng", false);
+                    panel.message("Ready", false);
                 }
                 Err(error) => panel.message(&error, true),
             }
@@ -200,14 +201,14 @@ impl Panel {
         self.child.replace(Some(child.clone()));
         self.action.grab_focus();
         self.form.set_inputs_sensitive(false);
-        self.action.set_label("Dừng phát");
+        self.action.set_label("Stop streaming");
         self.action.remove_css_class("suggested-action");
         self.action.add_css_class("destructive-action");
         self.message(
             if self.form.wayland {
-                "Đang chờ chọn màn hình…"
+                "Waiting for monitor selection…"
             } else {
-                "Đang mở luồng…"
+                "Starting stream…"
             },
             false,
         );
@@ -227,9 +228,9 @@ impl Panel {
                         if !self.stopping.get() {
                             self.message(
                                 if wildcard {
-                                    "Đang phát · URL xem trên máy này"
+                                    "Streaming · URL for this machine"
                                 } else {
-                                    "Đang phát"
+                                    "Streaming"
                                 },
                                 false,
                             );
@@ -267,15 +268,15 @@ impl Panel {
         self.monitor.clear();
         self.form.set_inputs_sensitive(true);
         self.action.set_sensitive(true);
-        self.action.set_label("Bắt đầu phát");
+        self.action.set_label("Start streaming");
         self.action.remove_css_class("destructive-action");
         self.action.add_css_class("suggested-action");
         if self.stopping.replace(false) || (finished.is_ok() && child.is_successful()) {
-            self.message("Đã dừng", false);
+            self.message("Stopped", false);
         } else {
             self.message(
                 if last_message.is_empty() {
-                    "Tiến trình phát đã thoát bất thường."
+                    "The streaming process exited unexpectedly."
                 } else {
                     &last_message
                 },
@@ -299,7 +300,7 @@ impl Panel {
         self.action.set_sensitive(false);
         self.link.set_visible(false);
         self.monitor.clear();
-        self.message("Đang dừng…", false);
+        self.message("Stopping…", false);
         child.send_signal(libc::SIGTERM);
         glib::timeout_add_local_once(Duration::from_secs(2), move || {
             if child.identifier().is_some() {

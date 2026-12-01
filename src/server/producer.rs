@@ -29,11 +29,11 @@ impl Producer {
         let pipeline = gst::parse::launch(launch)
             .map_err(|e| e.to_string())?
             .downcast::<gst::Pipeline>()
-            .map_err(|_| "Thiếu pipeline capture")?;
+            .map_err(|_| "Missing capture pipeline")?;
         if let Some(remote) = capture.open_remote()? {
             let source = pipeline
                 .by_name(PIPEWIRE_SOURCE_NAME)
-                .ok_or("Thiếu nguồn PipeWire")?;
+                .ok_or("Missing PipeWire source")?;
             source.set_property("fd", remote.as_raw_fd());
             source.add_weak_ref_notify(move || drop(remote));
         }
@@ -43,14 +43,14 @@ impl Producer {
         let sink = pipeline
             .by_name("encoded")
             .and_then(|s| s.downcast::<AppSink>().ok())
-            .ok_or("Thiếu appsink encoder")?;
+            .ok_or("Missing encoder appsink")?;
         let encoded = StreamProducer::from(&sink);
         pipeline
             .bus()
-            .ok_or("Thiếu bus capture")?
+            .ok_or("Missing capture pipeline bus")?
             .set_sync_handler(move |_, message| {
                 if let gst::MessageView::Error(error) = message.view() {
-                    let _ = failure.set(format!("Lỗi capture/encode: {}", error.error()));
+                    let _ = failure.set(format!("Capture or encoding failed: {}", error.error()));
                     main_loop.quit();
                 }
                 gst::BusSyncReply::Drop
@@ -62,17 +62,17 @@ impl Producer {
         let bin = media
             .element()
             .downcast::<gst::Bin>()
-            .map_err(|_| "Thiếu bin RTSP")?;
+            .map_err(|_| "Missing RTSP bin")?;
         let viewer = bin
             .by_name("viewer")
             .and_then(|s| s.downcast::<AppSrc>().ok())
-            .ok_or("Thiếu nguồn video của client")?;
+            .ok_or("Missing client video source")?;
         // identity single-segment converts codec timestamps to producer running time.
         // Each RTSP pipeline has a fresh clock origin, even when the encoder is old.
         let pad = bin
             .by_name("timeline")
             .and_then(|e| e.static_pad("src"))
-            .ok_or("Thiếu đầu ra timeline")?;
+            .ok_or("Missing timeline output")?;
         let first = OnceLock::new();
         pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
             if let Some(buffer) = info.buffer_mut() {

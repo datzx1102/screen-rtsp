@@ -161,18 +161,14 @@ impl Clients {
                             feedback(&transport.stream()?, SocketAddr::new(ip, port))
                         });
                     let quality = metrics
-                        .map(|(loss, jitter)| format!("mất {loss:.1}% · jitter {jitter:.1} ms"))
-                        .unwrap_or_else(|| "chưa có RTCP".into());
+                        .map(|(loss, jitter)| format!("loss {loss:.1}% · jitter {jitter:.1} ms"))
+                        .unwrap_or_else(|| "Awaiting RTCP".into());
                     let active = state == rtsp::GST_RTSP_STATE_PLAYING;
                     watching |= active;
                     configured = true;
-                    let state = if active {
-                        "Đang xem"
-                    } else {
-                        "Sẵn sàng / tạm dừng"
-                    };
+                    let state = if active { "Playing" } else { "Ready / paused" };
                     rows.push(format!(
-                        "{} · {proto} · {state} · {} s · cổng {port} · {quality}",
+                        "{} · {proto} · {state} · {} s · port {port} · {quality}",
                         peer.address,
                         peer.since.elapsed().as_secs()
                     ));
@@ -189,7 +185,7 @@ impl Clients {
             }
             if !configured {
                 rows.push(format!(
-                    "{} · RTSP · Đã kết nối · {} s",
+                    "{} · RTSP · Connected · {} s",
                     peer.address,
                     peer.since.elapsed().as_secs()
                 ));

@@ -17,7 +17,7 @@ pub fn serve(
     encoding: VideoEncoding,
     show_stats: bool,
 ) -> Result<(), String> {
-    gst::init().map_err(|e| format!("Không khởi tạo được GStreamer: {e}"))?;
+    gst::init().map_err(|e| format!("Could not initialize GStreamer: {e}"))?;
     let capture = Arc::new(capture);
     let output = encoding.encoder_launch(fps, bitrate_kbps)?;
     let launch = format!(
@@ -28,7 +28,7 @@ pub fn serve(
     );
     // RTSP normally parses the launch description on the first DESCRIBE.
     // Report missing plugins and invalid properties before announcing the URL.
-    gst::parse::launch(&launch).map_err(|e| format!("Pipeline GStreamer không hợp lệ: {e}"))?;
+    gst::parse::launch(&launch).map_err(|e| format!("Invalid GStreamer pipeline: {e}"))?;
 
     let main_loop = glib::MainLoop::new(None, false);
     let failure = Arc::new(OnceLock::new());
@@ -37,7 +37,8 @@ pub fn serve(
     // GStreamer 1.20 can insert SPS/PPS between H.264 IDR slices at interval -1.
     let interval = if codec == "h264" { 1 } else { -1 };
     let transport = format!("( appsrc name=viewer ! identity single-segment=true name=timeline ! rtp{codec}pay name=pay0 pt=96 config-interval={interval} )");
-    gst::parse::launch(&transport).map_err(|e| format!("Không tạo được pipeline RTP: {e}"))?;
+    gst::parse::launch(&transport)
+        .map_err(|e| format!("Could not create the RTP pipeline: {e}"))?;
     factory.set_launch(&transport);
     factory.set_protocols(RTSPLowerTrans::UDP | RTSPLowerTrans::TCP);
     let stats = show_stats.then(|| Arc::new(crate::stats::Counters::default()));
@@ -78,13 +79,15 @@ pub fn serve(
     server.set_service(&port.to_string());
     server
         .mount_points()
-        .ok_or("GStreamer không cung cấp điểm gắn RTSP")?
+        .ok_or("Missing RTSP mount points")?
         .add_factory("/screen", factory);
-    let pool = server.session_pool().ok_or("Không tạo được pool RTSP")?;
+    let pool = server
+        .session_pool()
+        .ok_or("Could not create the RTSP session pool")?;
     let address = SocketAddr::new(bind, port);
     let listener = server
         .create_source(gst_rtsp_server::gio::Cancellable::NONE)
-        .map_err(|e| format!("Không mở được RTSP tại {address}: {e}"))?;
+        .map_err(|e| format!("Could not listen for RTSP at {address}: {e}"))?;
     let listener_id = listener.attach(None);
     let cleanup = pool.create_watch(None, glib::Priority::DEFAULT, |pool| {
         pool.cleanup();
@@ -97,7 +100,7 @@ pub fn serve(
         let main_loop = main_loop.clone();
         move || {
             if capture.is_closed() {
-                let _ = failure.set("Phiên chia sẻ màn hình đã đóng.".into());
+                let _ = failure.set("The screen sharing session closed.".into());
                 main_loop.quit();
             }
             glib::ControlFlow::Continue

@@ -55,7 +55,7 @@ impl std::str::FromStr for Resolution {
                 });
                 match dimensions {
                     Some((w,h)) if [w,h].iter().all(|n| (2..=32766).contains(n) && n % 2 == 0) => Ok(Self::Custom(w,h)),
-                    _ => Err("Nhập rộng × cao, ví dụ 2560x1080. Mỗi chiều phải là số chẵn từ 2 đến 32766.".into()),
+                    _ => Err("Enter WIDTHxHEIGHT, for example 2560x1080. Both dimensions must be even numbers from 2 to 32766.".into()),
                 }
             }
         }
@@ -76,13 +76,13 @@ impl Resolution {
 
 #[derive(Args, Clone, Copy, Default)]
 pub struct VideoEncoding {
-    /// Độ phân giải đầu ra: original, 1080p, 720p hoặc RỘNGxCAO.
+    /// Output resolution: original, 1080p, 720p or WIDTHxHEIGHT (even dimensions, 2–32766).
     #[arg(long, default_value = "original")]
     pub resolution: Resolution,
-    /// Chuẩn nén video truyền qua RTSP.
+    /// Video codec to stream over RTSP.
     #[arg(long, value_enum, default_value_t)]
     pub codec: VideoCodec,
-    /// Mã hóa bằng CPU hoặc GPU NVIDIA có NVENC.
+    /// Encode on the CPU or an NVIDIA GPU with NVENC.
     #[arg(long, value_enum, default_value_t)]
     pub encoder: Encoder,
 }
@@ -90,7 +90,7 @@ pub struct VideoEncoding {
 impl VideoEncoding {
     pub fn validate_bitrate(self, bitrate: u32) -> Result<(), String> {
         if self.codec == VideoCodec::H265 && self.encoder == Encoder::Cpu && bitrate > 102_400 {
-            return Err("H.265 trên CPU hỗ trợ --bitrate tối đa 102400 kbit/s.".into());
+            return Err("H.265 on CPU supports a maximum bitrate of 102400 kbit/s.".into());
         }
         Ok(())
     }
@@ -125,7 +125,7 @@ impl VideoEncoding {
                 let encoder = format!("{factory} {options} bitrate={bitrate} gop-size={fps}");
                 probe_nvenc(&encoder, fps).map_err(|cause| {
                     format!(
-                        "Không thể mã hóa {codec} bằng NVIDIA NVENC ({factory}): {cause}. Kiểm tra GPU, driver NVIDIA và plugin nvcodec."
+                        "Cannot encode {codec} with NVIDIA NVENC ({factory}): {cause}. Check the GPU, NVIDIA driver and nvcodec plugin."
                     )
                 })?;
                 ("NV12", encoder)
@@ -148,7 +148,7 @@ fn probe_nvenc(encoder: &str, fps: u32) -> Result<(), String> {
          ! {encoder} ! fakesink sync=false"
     ))
     .map_err(|err| err.to_string())?;
-    let bus = probe.bus().ok_or("Thiếu bus GStreamer")?;
+    let bus = probe.bus().ok_or("Missing GStreamer bus")?;
     let started = probe.set_state(gst::State::Playing).is_ok();
     let timeout = gst::ClockTime::from_seconds(if started { 5 } else { 0 });
     let message =
@@ -163,8 +163,8 @@ fn probe_nvenc(encoder: &str, fps: u32) -> Result<(), String> {
                 None => Err(message.to_string()),
             }
         }
-        _ if !started => Err("Không khởi động được bộ mã hóa".into()),
-        _ => Err("Hết thời gian chờ bộ mã hóa".into()),
+        _ if !started => Err("Could not start the encoder".into()),
+        _ => Err("Timed out waiting for the encoder".into()),
     }
 }
 

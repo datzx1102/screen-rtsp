@@ -16,7 +16,7 @@ const DEFAULT_BITRATE: u32 = 4000;
 #[derive(Parser)]
 #[command(
     version,
-    about = "Chia sẻ một màn hình Ubuntu Desktop qua RTSP với H.264 hoặc H.265"
+    about = "Stream an Ubuntu desktop monitor over RTSP using H.264 or H.265"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -25,28 +25,28 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
-    /// Mở cửa sổ chọn màn hình và điều khiển luồng (mặc định).
+    /// Open the graphical interface (default).
     Gui,
-    /// Liệt kê màn hình X11 hoặc cách mở bộ chọn màn hình Wayland.
+    /// List active X11 monitors or show how to select a monitor on Wayland.
     List,
-    /// Chọn màn hình và mở RTSP server tại đường dẫn /screen.
+    /// Stream a monitor at the RTSP path /screen.
     Serve {
-        /// Tên màn hình từ lệnh list (X11).
-        #[arg(long, value_name = "TÊN")]
+        /// X11 monitor name from the list command. Omit on Wayland.
+        #[arg(long, value_name = "NAME")]
         monitor: Option<String>,
-        /// Địa chỉ IP lắng nghe.
+        /// IPv4 or IPv6 address to listen on.
         #[arg(long, default_value = DEFAULT_BIND)]
         bind: IpAddr,
-        /// Cổng RTSP (1–65535).
+        /// RTSP port (1–65535).
         #[arg(long, default_value_t = DEFAULT_PORT, value_parser = clap::value_parser!(u16).range(1..))]
         port: u16,
-        /// Số khung hình mỗi giây (1–120).
+        /// Target frame rate in frames per second (1–120).
         #[arg(long, default_value_t = DEFAULT_FPS, value_parser = clap::value_parser!(u32).range(1..=120))]
         fps: u32,
-        /// Bitrate video mục tiêu, tính bằng kbit/s.
+        /// Target video bitrate in kbit/s (1–2048000, up to 102400 for H.265 on CPU).
         #[arg(long = "bitrate", default_value_t = DEFAULT_BITRATE, value_parser = clap::value_parser!(u32).range(1..=2048000))]
         bitrate_kbps: u32,
-        /// In thống kê luồng, hệ thống và từng client RTSP mỗi giây (như tab Giám sát).
+        /// Print stream, system and per-client statistics every second.
         #[arg(long, visible_alias = "stat")]
         stats: bool,
         #[command(flatten)]
@@ -76,6 +76,8 @@ fn run(command: Action) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    // Use English for messages supplied by GTK and GStreamer as well.
+    std::env::set_var("LANGUAGE", "en");
     match run(Cli::parse().command.unwrap_or(Action::Gui)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

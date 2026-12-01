@@ -35,7 +35,7 @@ def collect_native_files(executable, tree, local_nvcodec):
     staged = {stage(executable, tree / "usr/bin/screen-rtsp", 0o755)}
     xrandr = shutil.which("xrandr")
     if not xrandr:
-        sys.exit("Cần xrandr từ gói x11-xserver-utils.")
+        sys.exit("Install xrandr from the x11-xserver-utils package.")
     staged.add(stage(xrandr, tree / "usr/bin/xrandr", 0o755))
 
     # A machine without an NVIDIA GPU can inspect the plugin by name. Its
@@ -45,7 +45,7 @@ def collect_native_files(executable, tree, local_nvcodec):
         report = output("gst-inspect-1.0", name)
         match = re.search(r"^\s*Filename\s+(.+)$", report, re.MULTILINE)
         if not match:
-            sys.exit(f"Không tìm thấy plugin GStreamer cho {name}")
+            sys.exit(f"Could not find the GStreamer plugin for {name}")
         plugin = Path(match[1].strip())
         if plugin.resolve() not in staged:
             staged.add(stage(plugin, tree / "usr/lib/gstreamer-1.0" / plugin.name))
@@ -62,13 +62,13 @@ def collect_native_files(executable, tree, local_nvcodec):
     for path in sorted(staged):
         deps = output("ldd", path)
         if "=> not found" in deps:
-            sys.exit(f"Thiếu thư viện khi đóng gói {path}:\n{deps}")
+            sys.exit(f"Missing library while packaging {path}:\n{deps}")
         for soname, origin in re.findall(r"^\s*(\S+) => (/.+?) \(0x", deps, re.MULTILINE):
             if soname.startswith(("libgst", "libx264.", "libx265.", "libnuma.", "liborc-",
                                   "libunwind.", "libdw.", "libelf.")):
                 previous = libraries.setdefault(soname, Path(origin).resolve())
                 if not previous.samefile(origin):
-                    sys.exit(f"Hai thư viện khác nhau có cùng SONAME {soname}")
+                    sys.exit(f"Two different libraries share SONAME {soname}")
     for soname, path in libraries.items():
         staged.add(stage(path, tree / "usr/lib" / soname))
     staged.discard(executable.resolve())
@@ -100,7 +100,7 @@ def native_licenses(files, destination):
             usr = next(parent for parent in path.parents if parent.name == "usr")
             copyright_file = usr / "share/doc" / package / "copyright"
         else:
-            sys.exit(f"Chưa tìm được gói Ubuntu sở hữu {path} để kèm thông tin bản quyền.")
+            sys.exit(f"Could not identify the Ubuntu package owning {path} to include its copyright information.")
         stage(copyright_file, destination / "ubuntu" / package / "copyright")
     shutil.copytree("/usr/share/common-licenses", destination / "common-licenses",
                     symlinks=True)

@@ -1,4 +1,4 @@
-"""Kiểm tra tiêu chí nghiệm thu trên dữ liệu RGB24 từ FFmpeg."""
+"""Check acceptance criteria against RGB24 frames from FFmpeg."""
 import unittest
 from acceptance import verify_green_frames
 
@@ -9,7 +9,7 @@ class DecodedFramesTest(unittest.TestCase):
             verify_green_frames(bytes((0, 255, 0)) * 3, 95)
 
     def test_wrong_first_frame_fails_even_if_playback_recovers(self):
-        with self.assertRaisesRegex(ValueError, "khung 1"):
+        with self.assertRaisesRegex(ValueError, "frame 1"):
             verify_green_frames(bytes((128, 128, 128, 0, 255, 0)), 2)
 
     def test_accepts_small_compression_error(self):

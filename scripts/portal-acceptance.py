@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Kiểm tra CLI qua ScreenCast portal giả lập trên D-Bus riêng của bài test."""
+"""Exercise the CLI with a mock ScreenCast portal on a private D-Bus session."""
 
 import os
 from pathlib import Path
@@ -92,13 +92,13 @@ def exercise(binary, portal, cancel):
                             revoked = True
                 time.sleep(0.01)
             if app.poll() is None:
-                raise TimeoutError("CLI chưa kết thúc sau phản hồi của portal")
+                raise TimeoutError("CLI did not exit after the portal response")
             out, err = app.communicate()
             assert app.returncode != 0, (out, err)
             if cancel:
-                assert "hủy" in err and "rtsp://" not in out, (out, err)
+                assert "cancelled" in err and "rtsp://" not in out, (out, err)
             else:
-                assert revoked and "đã đóng" in err, (out, err)
+                assert revoked and "closed" in err, (out, err)
         finally:
             if app.poll() is None:
                 app.kill()
@@ -115,4 +115,4 @@ if __name__ == "__main__":
     exercise(sys.argv[2], portal, cancel=True)
     exercise(sys.argv[2], portal, cancel=False)
     assert portal.selections == [(1, False), (1, False)], portal.selections
-    print("PASS: portal yêu cầu một màn hình, CLI xử lý hủy và dừng khi quyền chia sẻ bị thu hồi.")
+    print("PASS: single-monitor portal request, cancellation and shutdown on permission revocation.")

@@ -21,7 +21,8 @@ fn h265_cpu_rejects_bitrates_above_the_x265_limit() {
         .output()
         .unwrap();
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("102400 kbit/s"));
+    assert!(String::from_utf8_lossy(&output.stderr)
+        .contains("H.265 on CPU supports a maximum bitrate of 102400 kbit/s"));
 }
 
 #[test]
@@ -35,7 +36,8 @@ fn wayland_list_points_to_the_desktop_picker_without_opening_it() {
         .output()
         .unwrap();
     assert!(output.status.success());
-    assert!(String::from_utf8_lossy(&output.stdout).contains("screen-rtsp serve"));
+    assert!(String::from_utf8_lossy(&output.stdout)
+        .contains("choose a monitor in the desktop sharing dialog"));
 }
 
 #[test]
@@ -47,5 +49,38 @@ fn x11_list_explains_when_the_desktop_is_unavailable() {
         .output()
         .unwrap();
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("DISPLAY"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("DISPLAY is not set"));
+}
+
+#[test]
+fn help_describes_the_commands_and_stream_options_in_english() {
+    for (args, descriptions) in [
+        (
+            vec!["--help"],
+            vec!["Open the graphical interface", "List active X11 monitors"],
+        ),
+        (
+            vec!["serve", "--help"],
+            vec![
+                "X11 monitor name",
+                "Target video bitrate",
+                "WIDTHxHEIGHT",
+                "--stat",
+            ],
+        ),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_screen-rtsp"))
+            .args(args)
+            .env("LANGUAGE", "vi")
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let help = String::from_utf8_lossy(&output.stdout);
+        for description in descriptions {
+            assert!(
+                help.contains(description),
+                "{description:?} missing from {help}"
+            );
+        }
+    }
 }

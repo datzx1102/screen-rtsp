@@ -1,4 +1,4 @@
-"""Nghiệm thu đầu vào phát hành từ GitHub Actions trong thư mục tạm."""
+"""Test GitHub Actions release inputs in a temporary directory."""
 import subprocess
 import sys
 import tempfile

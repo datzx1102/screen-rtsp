@@ -3,7 +3,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 if [[ $(uname -sm) != "Linux x86_64" ]]; then
-    echo "Bản AppImage này cần máy build Linux x86_64." >&2
+    echo "Building this AppImage requires an x86_64 Linux host." >&2
     exit 1
 fi
 
@@ -55,4 +55,4 @@ actual=$(TMPDIR="$stage" "$publish/$name" --appimage-extract-and-run --version)
     flock -x 9
     mv -f -- "$publish/$name" "$publish/$name.sha256" dist/
 ) 9<dist
-printf 'Đã tạo %s\n' "dist/$name" "dist/$name.sha256"
+printf 'Created %s\n' "dist/$name" "dist/$name.sha256"

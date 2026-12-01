@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Nghiệm thu CLI và video qua RTSP với hai màn hình X11 ảo."""
+"""Exercise the CLI and verify RTSP video from two virtual X11 monitors."""
 
 import argparse
 import json
@@ -50,7 +50,7 @@ def expect_color(proc, channel):
             break
         if last[channel] > 200 and sum(last) - last[channel] < 65:
             return
-    raise RuntimeError(f"Không nhận được màu RGB mong đợi, pixel cuối {list(last)}")
+    raise RuntimeError(f"Expected RGB color not found. Last pixel: {list(last)}")
 
 
 def configure_monitors(binary):
@@ -83,8 +83,8 @@ def check_stream(binary, directory, codec, encoder):
     if (codec, encoder) != ("h264", "cpu"):
         serve.extend(["--codec", codec, "--encoder", encoder])
     with child(*serve) as server:
-        assert select.select([server.stdout], [], [], 10)[0], "Server khởi động quá hạn"
-        assert url in server.stdout.readline().decode(), "Server chưa báo URL"
+        assert select.select([server.stdout], [], [], 10)[0], "Server startup timed out"
+        assert url in server.stdout.readline().decode(), "Server did not report its URL"
         conflict = run(*serve, check=False)
         assert conflict.returncode != 0 and str(port) in conflict.stderr, conflict
         decode = ["ffmpeg", "-nostdin", "-loglevel", "error", "-rtsp_transport", "tcp",
@@ -107,17 +107,17 @@ def check_stream(binary, directory, codec, encoder):
         status = server.wait(timeout=5)
         # The extract-and-run supervisor exits on SIGTERM and signals the actual server.
         wrapper_stopped = binary.suffix == ".AppImage" and status == -signal.SIGTERM
-        assert status == 0 or wrapper_stopped, f"Server thoát lỗi khi nhận SIGTERM: {status}"
+        assert status == 0 or wrapper_stopped, f"Server exited with an error after SIGTERM: {status}"
     deadline = time.monotonic() + 5
     while True:
         with socket.socket() as sock:
             if sock.connect_ex(("127.0.0.1", port)) != 0:
                 break
         if time.monotonic() >= deadline:
-            raise RuntimeError("Cổng RTSP vẫn lắng nghe")
+            raise RuntimeError("RTSP port is still listening")
         time.sleep(0.05)
-    print(f"ĐẠT {codec}/{encoder}: chọn RIGHT, khung 320×480, đổi xanh lam sang xanh lá, "
-          "hai client TCP/UDP, kết nối lại, cổng bận và SIGTERM.", flush=True)
+    print(f"PASS {codec}/{encoder}: selected RIGHT, decoded 320×480 frames, changed blue to green, "
+          "tested TCP/UDP viewers, reconnection, a busy port and SIGTERM.", flush=True)
 
 
 def read_pixels(proc, count):
@@ -136,11 +136,11 @@ def read_pixels(proc, count):
 
 def verify_green_frames(rgb, count):
     if len(rgb) != 3 * count:
-        raise ValueError(f"Nhận {len(rgb) // 3}/{count} khung RGB ({len(rgb)} byte)")
+        raise ValueError(f"Received {len(rgb) // 3}/{count} RGB frames ({len(rgb)} bytes)")
     for i in range(count):
         red, green, blue = rgb[i * 3:i * 3 + 3]
         if green < 200 or max(red, blue) > 45:
-            raise ValueError(f"Sai màu ở khung {i + 1}: {(red, green, blue)}")
+            raise ValueError(f"Unexpected color in frame {i + 1}: {(red, green, blue)}")
 
 
 def check_recording(url):
@@ -159,12 +159,12 @@ def check_recording(url):
 
 def verify_monitor(lines):
     reports = "\n".join(lines)
-    cpu = re.findall(r"CPU tiến trình: ([0-9.]+)%", reports)
-    samples = re.findall(r"RTSP stats 2 client · ([0-9.]+) FPS · (\d+) kbit/s · (\d+) khung bị bỏ", reports)
+    cpu = re.findall(r"Process CPU: ([0-9.]+)%", reports)
+    samples = re.findall(r"RTSP stats Viewers: 2 · ([0-9.]+) FPS · (\d+) kbit/s · Dropped frames: (\d+)", reports)
     assert cpu and all(0 <= float(value) <= 100 for value in cpu), reports
     assert any(0 < float(fps) < 40 and int(bitrate) > 0 for fps, bitrate, _ in samples), reports
-    for label in ("Đầu ra: 1920 × 1080", "Phiên phát:", "Tổng gửi:", "NVENC:",
-                  "Độ trễ encode:", "Hàng đợi:", "127.0.0.1 · TCP", "127.0.0.1 · UDP"):
+    for label in ("Output size: 1920 × 1080", "Uptime:", "Total send rate:", "NVENC:",
+                  "Encoding latency:", "Capture queue:", "127.0.0.1 · TCP", "127.0.0.1 · UDP"):
         assert label in reports, label
 
 
@@ -197,20 +197,20 @@ def check_keyframes(binary, codec, encoder):
                 if decoded.returncode or decoded.stderr:
                     raise RuntimeError(f"{codec}/{encoder}/{transport}: {decoded.stderr.decode()}")
                 verify_green_frames(decoded.stdout, 95)
-                assert first.poll() is None, "Client đầu bị ngắt khi client thứ hai kết nối"
+                assert first.poll() is None, "First viewer disconnected when the second viewer joined"
             # Read the first client's queued frames too, including the initial IDR.
             verify_green_frames(read_pixels(first, 94), 94)
         verify_monitor(reports.copy())
         server.terminate()
         reader.join(timeout=5)
-    print(f"ĐẠT {codec}/{encoder}: 1080p, màu đúng từ khung đầu, hai client và kết nối lại.", flush=True)
+    print(f"PASS {codec}/{encoder}: correct 1080p color from the first frame, two viewers and reconnection.", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     default = Path(__file__).resolve().parents[1] / "target/debug/screen-rtsp"
     parser.add_argument("binary", nargs="?", type=Path, default=default)
-    parser.add_argument("--nvidia", action="store_true", help="Kiểm tra thêm cả hai codec với NVENC thật")
+    parser.add_argument("--nvidia", action="store_true", help="Also test both codecs on NVIDIA NVENC hardware")
     parser.add_argument("--inside-xvfb", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     binary = args.binary.resolve(strict=True)

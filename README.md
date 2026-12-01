@@ -14,20 +14,38 @@ sha256sum -c -- screen-rtsp-*.AppImage.sha256 &&
 
 ## Phát và xem màn hình
 
-1. Mở tab **Cài đặt**. Trên X11, chọn màn hình trong danh sách. Trên Wayland, chọn màn hình trong hộp thoại của desktop sau khi bấm **Bắt đầu phát**.
+1. Mở tab **Settings**. Trên X11, chọn màn hình trong danh sách. Trên Wayland, chọn màn hình trong hộp thoại của desktop sau khi bấm **Start streaming**.
 2. Để xem trên cùng máy, giữ IP `127.0.0.1`. Để xem từ máy khác, chọn IP LAN của máy phát. Chỉ chia sẻ trong mạng tin cậy vì người kết nối tới cổng RTSP có thể xem màn hình.
-3. Bấm **Bắt đầu phát**, sao chép URL rồi mở trong VLC qua **Media → Open Network Stream**. URL mặc định là `rtsp://127.0.0.1:8554/screen`.
-4. Mở tab **Giám sát** để xem số client, FPS và bitrate. Bấm **Dừng phát** để kết thúc hoặc đổi cấu hình.
+3. Bấm **Start streaming**, bấm **Copy URL** rồi mở địa chỉ trong VLC qua **Media → Open Network Stream**. URL mặc định là `rtsp://127.0.0.1:8554/screen`.
+4. Mở tab **Monitoring** để xem số client, FPS và bitrate. Bấm **Stop streaming** để kết thúc hoặc đổi cấu hình.
 
-## Dùng terminal
+## Các lệnh CLI thường dùng
 
-Trên X11, lấy tên màn hình bằng `list` rồi thay `DP-6` trong ví dụ bằng tên vừa thấy.
+Chạy trong thư mục chứa một AppImage. Trên X11, thay `DP-6` bằng tên màn hình do lệnh `list` trả về. Mỗi lệnh `serve` mở một phiên phát riêng. Nhấn **Ctrl+C** để dừng trước khi thử cấu hình khác.
 
 ```sh
+# Liệt kê màn hình X11
 ./screen-rtsp-*.AppImage list
+
+# Phát trên cùng máy bằng H.264/CPU và in thống kê mỗi giây
 ./screen-rtsp-*.AppImage serve --monitor DP-6 --stats
+
+# Phát 720p qua LAN. Thay IP ví dụ bằng IP LAN của máy phát
+./screen-rtsp-*.AppImage serve --monitor DP-6 --bind 192.168.1.20 \
+  --resolution 720p --fps 25 --bitrate 2500
+
+# Phát màn hình siêu rộng bằng H.265 trên GPU NVIDIA có NVENC
+./screen-rtsp-*.AppImage serve --monitor DP-6 --resolution 2560x1080 \
+  --codec h265 --encoder nvidia --stats
+
+# Xem tất cả tùy chọn phát
+./screen-rtsp-*.AppImage serve --help
 ```
 
-Trên Wayland hoặc khi X11 chỉ có một màn hình, chạy `./screen-rtsp-*.AppImage serve`. Nhấn **Ctrl+C** để dừng. Xem các tùy chọn bằng `./screen-rtsp-*.AppImage serve --help`.
+Trên Wayland, chạy `./screen-rtsp-*.AppImage serve --stats` rồi chọn màn hình trong hộp thoại của desktop. Để xem ví dụ LAN ở trên, chạy lệnh sau tại **máy xem**.
 
-Xem cách chọn codec, cấu hình NVENC và đọc số liệu giám sát trong [Wiki của Screen RTSP](https://github.com/datzx1102/screen-rtsp/wiki).
+```sh
+ffplay -rtsp_transport tcp rtsp://192.168.1.20:8554/screen
+```
+
+Tra giá trị mặc định, giới hạn và cú pháp của từng đối số trong [Tham chiếu CLI](https://github.com/datzx1102/screen-rtsp/wiki/Tham-chieu-CLI). Xem cách đọc FPS, bitrate, tải CPU và số liệu từng client trong [hướng dẫn giám sát](https://github.com/datzx1102/screen-rtsp/wiki/Giam-sat).

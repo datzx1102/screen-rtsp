@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Phiên bản phát hành (ví dụ 0.3.1). Để trống để chỉ chạy CI.'
+        description: 'Release version (e.g. 0.3.1). Leave blank to run CI only.'
         type: string
         required: false
   pull_request:
@@ -32,10 +32,10 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -n "$VERSION" ]]; then
-            [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Chọn nhánh main để phát hành."; exit 1; }
+            [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Select the main branch to publish a release."; exit 1; }
             tag=$(python3 .github/scripts/set-version.py "$VERSION")
             if git show-ref --verify --quiet "refs/tags/$tag"; then
-              echo "Tag $tag đã tồn tại."; exit 1
+              echo "Tag $tag already exists."; exit 1
             fi
             git add Cargo.toml Cargo.lock
             echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"

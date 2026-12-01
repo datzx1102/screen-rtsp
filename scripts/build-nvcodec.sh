@@ -8,7 +8,7 @@ sha256=7a11c13b55dd1d2386dd902219e41cbfcdda8e1e0aa3e738186c95074b35da4f
 
 if ! pkg-config --exists 'gstreamer-1.0 >= 1.20' 'gstreamer-1.0 < 1.21' \
         'ffnvcodec >= 11.1' 'ffnvcodec < 11.2'; then
-    echo "Cần GStreamer 1.20 và libffmpeg-nvenc-dev 11.1 trên Ubuntu 22.04." >&2
+    echo "Build requires GStreamer 1.20 and libffmpeg-nvenc-dev 11.1 on Ubuntu 22.04." >&2
     exit 1
 fi
 headers=$(pkg-config --variable=includedir ffnvcodec)/ffnvcodec

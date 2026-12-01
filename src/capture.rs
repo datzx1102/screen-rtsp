@@ -25,7 +25,7 @@ pub(crate) fn wayland_session() -> bool {
 
 pub fn list() -> Result<String, String> {
     if wayland_session() {
-        Ok("Wayland: chạy `screen-rtsp serve`, rồi chọn một màn hình trong hộp thoại chia sẻ của desktop.".into())
+        Ok("Wayland: run `screen-rtsp serve`, then choose a monitor in the desktop sharing dialog.".into())
     } else {
         Ok(x11::monitors()?
             .iter()
@@ -38,7 +38,7 @@ pub fn list() -> Result<String, String> {
 pub fn select(selection: Option<&str>) -> Result<Capture, String> {
     if wayland_session() {
         if selection.is_some() {
-            return Err("Trên Wayland, hãy chạy `screen-rtsp serve` và chọn trong hộp thoại của desktop. Bỏ tùy chọn --monitor.".into());
+            return Err("On Wayland, omit --monitor and run `screen-rtsp serve` to open the desktop sharing dialog.".into());
         }
         async_io::block_on(Portal::select())
             .map(|portal| Capture(Backend::Wayland(Box::new(portal))))

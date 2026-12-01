@@ -35,36 +35,41 @@ pub(super) fn select(name: Option<&str>) -> Result<Monitor, String> {
     let mut monitors = monitors()?;
     let monitor = match name {
         Some(name) => monitors.into_iter().find(|monitor| monitor.name == name).ok_or_else(|| {
-            format!("Không có màn hình hoạt động tên '{name}'. Dùng `screen-rtsp list` để xem các tên hợp lệ.")
+            format!("No active monitor named '{name}'. Run `screen-rtsp list` to see available monitors.")
         })?,
         None if monitors.len() == 1 => monitors.remove(0),
-        None => return Err("Có nhiều màn hình. Dùng `screen-rtsp list`, rồi chạy `screen-rtsp serve --monitor TÊN`.".into()),
+        None => return Err("Multiple monitors are active. Run `screen-rtsp list`, then `screen-rtsp serve --monitor NAME`.".into()),
     };
     // SAFETY: XInitThreads has no arguments. select runs on the main thread
     // before GStreamer initialization or any local Xlib call.
     if unsafe { XInitThreads() } == 0 {
-        return Err("Không khởi tạo được Xlib cho capture đa luồng.".into());
+        return Err("Could not initialize Xlib for multithreaded capture.".into());
     }
     Ok(monitor)
 }
 
 pub(crate) fn monitors() -> Result<Vec<Monitor>, String> {
     if env::var_os("DISPLAY").is_none_or(|value| value.is_empty()) {
-        return Err("Thiếu DISPLAY. Hãy chạy trong terminal của phiên Ubuntu Desktop.".into());
+        return Err(
+            "DISPLAY is not set. Run this command in a terminal in your Ubuntu desktop session."
+                .into(),
+        );
     }
     let output = Command::new("xrandr")
         .arg("--listactivemonitors")
         .env("LC_ALL", "C")
         .output()
-        .map_err(|e| format!("Không chạy được xrandr ({e}). Kiểm tra gói x11-xserver-utils."))?;
+        .map_err(|e| {
+            format!("Could not run xrandr ({e}). Check that x11-xserver-utils is installed.")
+        })?;
     if !output.status.success() {
         return Err(format!(
-            "Không đọc được màn hình X11. {}",
+            "Could not list X11 monitors. {}",
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
     let listing = String::from_utf8(output.stdout)
-        .map_err(|_| "Danh sách màn hình xrandr không phải UTF-8.")?;
+        .map_err(|_| "The xrandr monitor list is not valid UTF-8.")?;
     let mut monitors = Vec::new();
     for line in listing
         .lines()
@@ -73,11 +78,11 @@ pub(crate) fn monitors() -> Result<Vec<Monitor>, String> {
     {
         monitors.push(
             parse_monitor(line)
-                .ok_or_else(|| format!("Không đọc được vùng màn hình từ xrandr: {line}"))?,
+                .ok_or_else(|| format!("Could not parse monitor geometry from xrandr: {line}"))?,
         );
     }
     if monitors.is_empty() {
-        return Err("xrandr không tìm thấy màn hình hoạt động.".into());
+        return Err("xrandr found no active monitors.".into());
     }
     Ok(monitors)
 }
