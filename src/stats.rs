@@ -36,11 +36,31 @@ impl Counters {
         let queue = bin
             .by_name("capture_queue")
             .ok_or("Thiếu hàng đợi capture")?;
+        let input = queue.static_pad("sink").ok_or("Thiếu đầu vào hàng đợi")?;
+        let output = queue.static_pad("src").ok_or("Thiếu đầu ra hàng đợi")?;
+        // Raw-video buffer offsets count frames. Number each input so that
+        // a full-queue notification racing a dequeue cannot overcount drops.
+        let sequence = AtomicU64::new(0);
+        input.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+            if let Some(buffer) = info.buffer_mut() {
+                let index = sequence.fetch_add(1, Relaxed);
+                let buffer = buffer.make_mut();
+                buffer.set_offset(index);
+                buffer.set_offset_end(index + 1);
+            }
+            gst::PadProbeReturn::Ok
+        });
         let stats = self.clone();
-        // The downstream-leaky queue evicts one oldest frame on each overrun.
-        queue.connect("overrun", false, move |_| {
-            stats.dropped.fetch_add(1, Relaxed);
-            None
+        let expected = AtomicU64::new(0);
+        output.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+            if let Some(buffer) = info.buffer() {
+                let index = buffer.offset();
+                let previous = expected.swap(index + 1, Relaxed);
+                stats
+                    .dropped
+                    .fetch_add(index.saturating_sub(previous), Relaxed);
+            }
+            gst::PadProbeReturn::Ok
         });
         Ok(())
     }
