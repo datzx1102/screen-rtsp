@@ -1,5 +1,6 @@
 name: Test and release
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main]
@@ -44,12 +45,12 @@ jobs:
           (cd dist && sha256sum -c *.sha256)
           /usr/bin/python3 scripts/gui-acceptance.py dist/*.AppImage
       - name: Check release tag matches package version
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
         run: |
           version=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[0].version')
           test "$GITHUB_REF_NAME" = "v$version"
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
         with:
           name: release-files
           path: dist/
@@ -57,7 +58,7 @@ jobs:
 
   release:
     needs: test
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-22.04
     permissions:
       contents: write
