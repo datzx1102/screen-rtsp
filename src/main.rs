@@ -67,7 +67,7 @@ fn run(command: Action) -> Result<(), String> {
             stats,
             encoding,
         } => {
-            encoding.validate_bitrate(bitrate_kbps)?;
+            encoding.validate(bitrate_kbps)?;
             let capture = capture::select(monitor.as_deref())?;
             server::serve(capture, bind, port, fps, bitrate_kbps, encoding, stats)?;
         }
@@ -109,7 +109,7 @@ mod tests {
         };
         assert_eq!(bind.to_string(), "127.0.0.1");
         assert_eq!((port, fps, bitrate_kbps), (8554, 30, 4000));
-        assert!(!stats && monitor.is_none());
+        assert!(!stats && monitor.is_none() && !encoding.low_cpu);
         assert_eq!(encoding.codec, VideoCodec::H264);
         assert_eq!(encoding.encoder, Encoder::Cpu);
         assert_eq!(encoding.resolution, Resolution::Original);

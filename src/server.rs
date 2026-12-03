@@ -19,7 +19,7 @@ pub fn serve(
 ) -> Result<(), String> {
     gst::init().map_err(|e| format!("Could not initialize GStreamer: {e}"))?;
     let capture = Arc::new(capture);
-    let output = encoding.encoder_launch(fps, bitrate_kbps)?;
+    let output = encoding.encoder_launch(fps, bitrate_kbps, capture.x11_size())?;
     let launch = format!(
         "{} ! videorate ! video/x-raw,framerate={fps}/1 \
          ! queue name=capture_queue leaky=downstream max-size-buffers=2 max-size-time=0 max-size-bytes=0 \

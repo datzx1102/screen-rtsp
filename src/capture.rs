@@ -48,6 +48,13 @@ pub fn select(selection: Option<&str>) -> Result<Capture, String> {
 }
 
 impl Capture {
+    pub fn x11_size(&self) -> Option<(u32, u32)> {
+        match &self.0 {
+            Backend::X11(monitor) => Some((monitor.width, monitor.height)),
+            Backend::Wayland(_) => None,
+        }
+    }
+
     pub fn source_launch(&self) -> String {
         match &self.0 {
             Backend::X11(monitor) => monitor.source_launch(),

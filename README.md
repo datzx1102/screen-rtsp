@@ -1,6 +1,6 @@
 # screen-rtsp
 
-Chọn một màn hình trên Ubuntu Desktop và phát trực tiếp qua RTSP để xem bằng VLC hoặc FFplay. Mặc định ứng dụng dùng H.264 trên CPU.
+Chọn một màn hình trên Ubuntu Desktop và phát trực tiếp qua RTSP để xem bằng VLC hoặc FFplay. Mặc định ứng dụng dùng H.264 trên CPU. Khi xác định được kích thước đầu ra trong phạm vi 1920×1080 hoặc 1080×1920 ở tối đa 30 FPS, ứng dụng tự giảm số luồng mã hóa.
 
 ## Tải và mở ứng dụng
 

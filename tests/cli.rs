@@ -84,3 +84,20 @@ fn help_describes_the_commands_and_stream_options_in_english() {
         }
     }
 }
+
+#[test]
+fn low_cpu_is_documented_and_rejects_a_gpu_encoder_before_capture() {
+    let exe = env!("CARGO_BIN_EXE_screen-rtsp");
+    let help = Command::new(exe)
+        .args(["serve", "--help"])
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&help.stdout).contains("--low-cpu"));
+    let result = Command::new(exe)
+        .args(["serve", "--encoder", "nvidia", "--low-cpu"])
+        .env_remove("DISPLAY")
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("--low-cpu requires --encoder cpu"));
+}

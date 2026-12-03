@@ -63,12 +63,18 @@ impl std::str::FromStr for Resolution {
 }
 
 impl Resolution {
+    fn dimensions(self) -> Option<(u32, u32)> {
+        match self {
+            Self::Original => None,
+            Self::FullHd => Some((1920, 1080)),
+            Self::Hd => Some((1280, 720)),
+            Self::Custom(w, h) => Some((w, h)),
+        }
+    }
+
     fn caps(self) -> String {
-        let (w, h) = match self {
-            Self::Original => return "width=(int)[2,32766,2],height=(int)[2,32766,2]".into(),
-            Self::FullHd => (1920, 1080),
-            Self::Hd => (1280, 720),
-            Self::Custom(w, h) => (w, h),
+        let Some((w, h)) = self.dimensions() else {
+            return "width=(int)[2,32766,2],height=(int)[2,32766,2]".into();
         };
         format!("width={w},height={h},pixel-aspect-ratio=1/1")
     }
@@ -85,17 +91,28 @@ pub struct VideoEncoding {
     /// Encode on the CPU or an NVIDIA GPU with NVENC.
     #[arg(long, value_enum, default_value_t)]
     pub encoder: Encoder,
+    /// Force limited CPU threads even for H.265 or high loads. May drop frames.
+    #[arg(long)]
+    pub low_cpu: bool,
 }
 
 impl VideoEncoding {
-    pub fn validate_bitrate(self, bitrate: u32) -> Result<(), String> {
+    pub fn validate(self, bitrate: u32) -> Result<(), String> {
+        if self.low_cpu && self.encoder != Encoder::Cpu {
+            return Err("--low-cpu requires --encoder cpu.".into());
+        }
         if self.codec == VideoCodec::H265 && self.encoder == Encoder::Cpu && bitrate > 102_400 {
             return Err("H.265 on CPU supports a maximum bitrate of 102400 kbit/s.".into());
         }
         Ok(())
     }
 
-    pub fn encoder_launch(self, fps: u32, bitrate: u32) -> Result<String, String> {
+    pub fn encoder_launch(
+        self,
+        fps: u32,
+        bitrate: u32,
+        x11_size: Option<(u32, u32)>,
+    ) -> Result<String, String> {
         let codec = self.codec.as_str();
         let (format, encoder) = match self.encoder {
             Encoder::Cpu => {
@@ -106,10 +123,22 @@ impl VideoEncoding {
                 let encoder = format!(
                     "{factory} tune=zerolatency speed-preset=ultrafast bitrate={bitrate} key-int-max={fps}"
                 );
-                let encoder = if self.codec == VideoCodec::H265 {
-                    format!("{encoder} option-string=open-gop=0")
-                } else {
-                    encoder
+                // A single x264 worker saves CPU on desktop video at up to 1080p30.
+                // Leave larger or unknown workloads to the encoder's thread selection.
+                let size = self.resolution.dimensions().or(x11_size);
+                let single_thread = self.codec == VideoCodec::H264
+                    && fps <= 30
+                    && size.is_some_and(|(w, h)| w.max(h) <= 1920 && w.min(h) <= 1080);
+                let encoder = match (self.codec, self.low_cpu || single_thread) {
+                    (VideoCodec::H264, false) => encoder,
+                    (VideoCodec::H264, true) => format!("{encoder} threads=1"),
+                    (VideoCodec::H265, false) => format!("{encoder} option-string=open-gop=0"),
+                    (VideoCodec::H265, true) => {
+                        // x265 uses a pool for parallel processing of CTU rows.
+                        let workers =
+                            std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+                        format!("{encoder} option-string=open-gop=0:pools={workers}")
+                    }
                 };
                 ("I420", encoder)
             }
@@ -123,12 +152,20 @@ impl VideoEncoding {
                     (format!("nv{codec}enc"), "zerolatency=true rc-mode=cbr")
                 };
                 let encoder = format!("{factory} {options} bitrate={bitrate} gop-size={fps}");
-                probe_nvenc(&encoder, fps).map_err(|cause| {
-                    format!(
-                        "Cannot encode {codec} with NVIDIA NVENC ({factory}): {cause}. Check the GPU, NVIDIA driver and nvcodec plugin."
-                    )
-                })?;
-                ("NV12", encoder)
+                // X11 delivers RGB. Let NVENC convert it when the installed
+                // plugin and driver accept BGRA, otherwise use the NV12 path.
+                let format = if x11_size.is_some() && probe_nvenc(&encoder, fps, "BGRA").is_ok() {
+                    "BGRA"
+                } else {
+                    probe_nvenc(&encoder, fps, "NV12").map_err(|cause| {
+                        format!(
+                            "Cannot encode {codec} with NVIDIA NVENC ({factory}): {cause}. \
+                             Check the GPU, NVIDIA driver and nvcodec plugin."
+                        )
+                    })?;
+                    "NV12"
+                };
+                (format, encoder)
             }
         };
         let dimensions = self.resolution.caps();
@@ -141,10 +178,10 @@ impl VideoEncoding {
 
 // A registered encoder can still fail to open a session with the installed
 // driver. Encode one synthetic frame before advertising the RTSP listener.
-fn probe_nvenc(encoder: &str, fps: u32) -> Result<(), String> {
+fn probe_nvenc(encoder: &str, fps: u32, format: &str) -> Result<(), String> {
     let probe = gst::parse::launch(&format!(
         "videotestsrc num-buffers=1 pattern=black \
-         ! video/x-raw,format=NV12,width=320,height=240,framerate={fps}/1 \
+         ! video/x-raw,format={format},width=320,height=240,framerate={fps}/1 \
          ! {encoder} ! fakesink sync=false"
     ))
     .map_err(|err| err.to_string())?;
@@ -190,6 +227,58 @@ mod tests {
     }
 
     #[test]
+    fn automatic_x264_limit_uses_output_size_and_frame_rate() {
+        use Resolution::*;
+        for (resolution, input, fps, expected) in [
+            (Original, Some((1920, 1080)), 30, true),
+            (Original, Some((1080, 1920)), 30, true),
+            (Original, Some((2560, 1080)), 30, false),
+            (Original, None, 30, false),
+            (FullHd, Some((3840, 2160)), 30, true),
+            (Hd, None, 30, true),
+            (FullHd, None, 31, false),
+            (Custom(880, 312), None, 15, true),
+            (Custom(1080, 1922), Some((640, 480)), 30, false),
+        ] {
+            let config = VideoEncoding {
+                resolution,
+                ..Default::default()
+            };
+            let launch = config.encoder_launch(fps, 4000, input).unwrap();
+            assert_eq!(
+                launch.contains("threads=1"),
+                expected,
+                "{resolution:?} {input:?} {fps}"
+            );
+        }
+        let hevc = VideoEncoding {
+            codec: VideoCodec::H265,
+            ..Default::default()
+        };
+        let launch = hevc.encoder_launch(30, 4000, Some((1920, 1080))).unwrap();
+        assert!(launch.contains("open-gop=0") && !launch.contains("pools="));
+    }
+
+    #[test]
+    fn low_cpu_limits_parallelism_and_keeps_closed_hevc_gops() {
+        for codec in [VideoCodec::H264, VideoCodec::H265] {
+            let mut config = VideoEncoding {
+                codec,
+                ..Default::default()
+            };
+            let standard = config.encoder_launch(60, 4000, Some((1920, 1080))).unwrap();
+            assert!(!standard.contains("threads=") && !standard.contains("pools="));
+            config.low_cpu = true;
+            let limited = config.encoder_launch(60, 4000, Some((1920, 1080))).unwrap();
+            let option = match codec {
+                VideoCodec::H264 => "threads=1",
+                VideoCodec::H265 => "open-gop=0:pools=",
+            };
+            assert!(limited.contains(option));
+        }
+    }
+
+    #[test]
     fn upper_bitrate_limit_is_specific_to_x265() {
         for codec in [VideoCodec::H264, VideoCodec::H265] {
             for encoder in [Encoder::Cpu, Encoder::Nvidia] {
@@ -198,9 +287,9 @@ mod tests {
                     encoder,
                     ..Default::default()
                 };
-                assert!(encoding.validate_bitrate(102_400).is_ok());
+                assert!(encoding.validate(102_400).is_ok());
                 assert_eq!(
-                    encoding.validate_bitrate(102_401).is_err(),
+                    encoding.validate(102_401).is_err(),
                     codec == VideoCodec::H265 && encoder == Encoder::Cpu
                 );
             }
