@@ -71,6 +71,16 @@ jobs:
           (cd dist && sha256sum -c *.sha256)
           python3 scripts/acceptance.py dist/*.AppImage
           /usr/bin/python3 scripts/gui-acceptance.py dist/*.AppImage
+      - name: Test CLI on minimal Ubuntu with an X11 display
+        run: |
+          for version in 22.04 24.04; do
+            xvfb-run -a -s '-screen 0 640x480x24 -nolisten tcp -noreset' sh -ec '
+              docker run --rm --network none --hostname "$(hostname)" -e DISPLAY -e XAUTHORITY=/tmp/cookie \
+                -v /tmp/.X11-unix:/tmp/.X11-unix:ro -v "$XAUTHORITY":/tmp/cookie:ro \
+                -v "$PWD/dist":/dist:ro -v "$PWD/scripts/minimal-acceptance.sh":/check:ro \
+                "ubuntu:$1" sh -ec "sh /check /dist/*.AppImage"
+            ' sh "$version"
+          done
       - name: Check release tag matches package version
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}

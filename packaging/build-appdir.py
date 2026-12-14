@@ -20,6 +20,16 @@ ELEMENTS = (
 )
 
 
+# Use the system glibc and, for GPU encoding, the installed graphics driver.
+HOST_SONAMES = {
+    "ld-linux-x86-64.so.2", "libc.so.6", "libm.so.6", "libpthread.so.0",
+    "libdl.so.2", "librt.so.1", "libresolv.so.2", "libutil.so.1", "libanl.so.1",
+    "libcuda.so.1", "libnvcuvid.so.1",
+}
+MEDIA_PREFIXES = ("libgst", "libx264.", "libx265.", "libnuma.", "liborc-",
+                  "libunwind.", "libdw.", "libelf.")
+
+
 def output(*args):
     return subprocess.check_output(args, text=True, env={**os.environ, "LC_ALL": "C"})
 
@@ -56,21 +66,23 @@ def collect_native_files(executable, tree, local_nvcodec):
                    if p.endswith("/gst-plugin-scanner"))
     staged.add(stage(scanner, tree / "usr/libexec/gst-plugin-scanner", 0o755))
 
-    # ldd resolves the transitive closure. GTK/GLib, PipeWire and display drivers
-    # stay on the desktop so its loadable modules share the host ABI.
+    # Collect transitive dependencies of the executable, helper and plugins.
     libraries = {}
     for path in sorted(staged):
         deps = output("ldd", path)
         if "=> not found" in deps:
             sys.exit(f"Missing library while packaging {path}:\n{deps}")
         for soname, origin in re.findall(r"^\s*(\S+) => (/.+?) \(0x", deps, re.MULTILINE):
-            if soname.startswith(("libgst", "libx264.", "libx265.", "libnuma.", "liborc-",
-                                  "libunwind.", "libdw.", "libelf.")):
-                previous = libraries.setdefault(soname, Path(origin).resolve())
-                if not previous.samefile(origin):
-                    sys.exit(f"Two different libraries share SONAME {soname}")
+            if soname in HOST_SONAMES or soname.startswith("libnvidia-"):
+                continue
+            previous = libraries.setdefault(soname, Path(origin).resolve())
+            if not previous.samefile(origin):
+                sys.exit(f"Two different libraries share SONAME {soname}")
     for soname, path in libraries.items():
-        staged.add(stage(path, tree / "usr/lib" / soname))
+        directory = tree / "usr/lib"
+        if not soname.startswith(MEDIA_PREFIXES):
+            directory /= "fallback"
+        staged.add(stage(path, directory / soname))
     staged.discard(executable.resolve())
     if local_nvcodec:
         staged.remove(local_nvcodec.resolve())
@@ -81,13 +93,16 @@ def native_licenses(files, destination):
     # Use the Debian package database for installed files. Also accept an
     # extracted Ubuntu sysroot for gst-rtsp-server on build machines.
     system_paths = {str(path) for path in files}
+    # Jammy packages can still register /lib paths on a merged-/usr system.
+    system_paths.update(str(path).removeprefix("/usr") for path in files
+                        if path.is_relative_to("/usr/lib"))
     query = subprocess.run(["dpkg-query", "-S", *sorted(system_paths)],
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     owners = {}
     for line in query.stdout.splitlines():
         if ": " in line:
             package, filename = line.split(": ", 1)
-            owners[filename] = package.split(":")[0]
+            owners[str(Path(filename).resolve())] = package.split(":")[0]
 
     for path in files:
         package = owners.get(str(path))

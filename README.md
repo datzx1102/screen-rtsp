@@ -12,6 +12,8 @@ sha256sum -c -- screen-rtsp-*.AppImage.sha256 &&
   ./screen-rtsp-*.AppImage
 ```
 
+Trên Ubuntu Server, hãy chạy `list` và `serve` từ phiên đồ họa có màn hình cần phát. Nếu đăng nhập bằng SSH, chạy `xrandr --listactivemonitors` trong cùng terminal để kiểm tra quyền truy cập màn hình X11. Máy chỉ có console cần khởi tạo một phiên đồ họa trước khi thu hình.
+
 ## Phát và xem màn hình
 
 1. Mở tab **Settings**. Trên X11, chọn màn hình trong danh sách. Trên Wayland, chọn màn hình trong hộp thoại của desktop sau khi bấm **Start streaming**.
