@@ -22,10 +22,22 @@ impl Monitor {
     }
 
     pub(super) fn source_launch(&self) -> String {
+        self.source_for_display(&env::var("DISPLAY").unwrap_or_default())
+    }
+
+    fn source_for_display(&self, display: &str) -> String {
+        // On local X11, XShm can read the selected region directly. XDamage
+        // copies the previous frame and reads dirty rectangles via XGetSubImage.
+        // Without XShm, remote=true keeps reads in the allocated output buffer.
+        let options = if display.starts_with(':') || display.starts_with("unix:") {
+            " use-damage=false remote=true"
+        } else {
+            ""
+        };
         // ximagesrc uses inclusive coordinates. Pin caps so a changed desktop
         // geometry cannot silently negotiate a larger, full-root capture.
         format!(
-            "ximagesrc startx={} starty={} endx={} endy={} ! capsfilter caps=video/x-raw,width={},height={}",
+            "ximagesrc{options} startx={} starty={} endx={} endy={} ! capsfilter caps=video/x-raw,width={},height={}",
             self.x, self.y, self.x + (self.width - 1), self.y + (self.height - 1), self.width, self.height
         )
     }
@@ -133,6 +145,21 @@ fn geometry(token: &str) -> Option<(u32, u32, u32, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_local_x11_uses_full_frame_capture() {
+        let monitor = parse_monitor("0: HDMI-0 1920/480x1080/270+0+0 HDMI-0").unwrap();
+        for display in [":0", ":1.0", "unix:2"] {
+            let launch = monitor.source_for_display(display);
+            assert!(launch.contains("use-damage=false"), "{launch}");
+            assert!(launch.contains("remote=true"), "{launch}");
+        }
+        for display in ["localhost:10.0", "server:0", ""] {
+            assert!(!monitor
+                .source_for_display(display)
+                .contains("use-damage=false"));
+        }
+    }
 
     #[test]
     fn logical_monitors_keep_their_name_and_inclusive_capture_region() {

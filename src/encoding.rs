@@ -152,9 +152,11 @@ impl VideoEncoding {
                     (format!("nv{codec}enc"), "zerolatency=true rc-mode=cbr")
                 };
                 let encoder = format!("{factory} {options} bitrate={bitrate} gop-size={fps}");
-                // X11 delivers RGB. Let NVENC convert it when the installed
-                // plugin and driver accept BGRA, otherwise use the NV12 path.
-                let format = if x11_size.is_some() && probe_nvenc(&encoder, fps, "BGRA").is_ok() {
+                // Prefer X11's native BGRx layout. Older plugins may only
+                // accept BGRA or NV12. PipeWire keeps the NV12 path.
+                let format = if x11_size.is_some() && probe_nvenc(&encoder, fps, "BGRx").is_ok() {
+                    "BGRx"
+                } else if x11_size.is_some() && probe_nvenc(&encoder, fps, "BGRA").is_ok() {
                     "BGRA"
                 } else {
                     probe_nvenc(&encoder, fps, "NV12").map_err(|cause| {

@@ -1,6 +1,14 @@
 --- a/sys/nvcodec/gstnvbaseenc.c
 +++ b/sys/nvcodec/gstnvbaseenc.c
-@@ -1742,14 +1742,26 @@
+@@ -832,6 +832,7 @@
+       case GST_VIDEO_FORMAT_YV12:
+       case GST_VIDEO_FORMAT_I420:
+         /* 8bits 4:2:0 formats are always supported */
++      case GST_VIDEO_FORMAT_BGRx:
+       case GST_VIDEO_FORMAT_BGRA:
+       case GST_VIDEO_FORMAT_RGBA:
+         /* NOTE: RGB formats seems to also supported format, which are
+@@ -1742,14 +1743,26 @@
        if (gst_nvenc_cmp_guid (presets[i], nvenc->selected_preset))
          break;
      }
@@ -29,7 +37,7 @@
    }
 
    params->enablePTD = 1;
-@@ -1763,9 +1775,12 @@
+@@ -1763,9 +1776,12 @@
    preset_config.version = gst_nvenc_get_preset_config_version ();
    preset_config.presetCfg.version = gst_nvenc_get_config_version ();
 
@@ -45,6 +53,14 @@
    if (nv_ret != NV_ENC_SUCCESS) {
      GST_ELEMENT_ERROR (nvenc, LIBRARY, SETTINGS, (NULL),
          ("Failed to get encode preset configuration: %d", nv_ret));
+@@ -2001,6 +2017,7 @@
+     case GST_VIDEO_FORMAT_P010_10LE:
+     case GST_VIDEO_FORMAT_P010_10BE:
+     case GST_VIDEO_FORMAT_Y444:
++    case GST_VIDEO_FORMAT_BGRx:
+     case GST_VIDEO_FORMAT_BGRA:
+     case GST_VIDEO_FORMAT_RGBA:
+     case GST_VIDEO_FORMAT_BGR10A2_LE:
 --- a/sys/nvcodec/gstnvenc.c
 +++ b/sys/nvcodec/gstnvenc.c
 @@ -141,6 +141,16 @@
@@ -64,6 +80,28 @@
  NvEncGetEncodeCaps (void *encoder, GUID encodeGUID,
      NV_ENC_CAPS_PARAM * capsParam, int *capsVal)
  {
+@@ -286,6 +296,7 @@
+     case GST_VIDEO_FORMAT_P010_10LE:
+     case GST_VIDEO_FORMAT_P010_10BE:
+       return NV_ENC_BUFFER_FORMAT_YUV420_10BIT;
++    case GST_VIDEO_FORMAT_BGRx:
+     case GST_VIDEO_FORMAT_BGRA:
+       return NV_ENC_BUFFER_FORMAT_ARGB;
+     case GST_VIDEO_FORMAT_RGBA:
+@@ -434,6 +445,13 @@
+         gst_video_format_to_string (format_map[i].gst_format));
+
+     gst_value_list_append_value (ret, &val);
++
++    /* Alpha encoding is disabled. NVENC reads the same RGB bytes from
++     * BGRx as from BGRA, so X11 frames can bypass alpha conversion. */
++    if (format_map[i].gst_format == GST_VIDEO_FORMAT_BGRA) {
++      g_value_set_static_string (&val, "BGRx");
++      gst_value_list_append_value (ret, &val);
++    }
+   }
+
+   g_value_unset (&val);
 --- a/sys/nvcodec/plugin.c
 +++ b/sys/nvcodec/plugin.c
 @@ -69,6 +69,12 @@
